@@ -73,7 +73,7 @@ function guide(c,view,h,goal,time) {
   if(f>=1||Math.hypot(goal.x-h.x,goal.z-h.z)<9&&p.x>36&&p.x<w-36&&p.y>95&&p.y<d-134)return;
   const x=w*.5+dx*f,y=d*.46+dy*f;
   c.save();c.translate(x,y);
-  c.rotate(f<1?Math.atan2(dy,dx)-Math.PI/2:0);
+  c.rotate(Math.atan2(dy,dx)-Math.PI/2);
   c.translate(0,-7+Math.sin(time*4)*3);
   c.beginPath();
   for(const [u,v] of [[-4,-15],[4,-15],[4,-5],[12,-10],[0,15],[-12,-10],[-4,-5]])c.lineTo(u,v);
@@ -146,11 +146,17 @@ export function signals(canvas,world,view) {
     }
     for(const camp of g.camps) {
       if(!view.visible(camp.x,camp.z))continue;
-      const p=view.project(camp.x,camp.z-5);
+      const keys=camp.kind==='key',closed=keys&&Math.min(...g.bank)>=3;
+      if(closed&&!camp.alive)continue;
+      const p=view.project(camp.x,camp.z-(camp.alive?6.55:0));
       if(!open(p))continue;
-      const title=camp.alive?(camp.kind==='key'?'Key camp':'Gold camp'):Math.ceil(camp.respawn)+'s';
-      label(c,title,p.x,p.y,camp.alive?gilt:'#c8bfe2',15);
-      if(camp.alive&&camp.kind==='key')key(c,p.x-48,p.y);
+      const soon=keys&&!camp.alive&&camp.respawn<=15;
+      const seconds=Math.ceil(camp.respawn);
+      const eta=seconds>=60?Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):seconds+'s';
+      const title=(keys?'Key':'Gold')+(camp.alive?' camp':' · '+eta);
+      const hot=soon||camp.alive;
+      label(c,title,p.x,p.y,hot?gilt:'#c8bfe2',hot?16:14);
+      if(hot&&keys)key(c,p.x-c.measureText(title).width*.5-12,p.y);
     }
     if(!g.vault.open) {
       const p=view.project(g.vault.x,g.vault.z-1.91,1.9);

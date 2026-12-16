@@ -107,7 +107,7 @@ export async function createScene(canvas,initial,seat) {
         if(g.time-e.time>.44)continue;
         // Never reveal someone in cover through a floating number or a cue.
         if(e.type==='strike'&&!seen(e.target))continue;
-        if(e.type==='ping'?e.side===hero.side:seen(e.source)||g.bases.some(b=>b.id===e.source)||['capture','slain','unlock'].includes(e.type))events.push(e);
+        if(e.type==='ping'?e.side===hero.side:seen(e.source)||g.bases.some(b=>b.id===e.source)||['capture','slain','unlock','camp','warning'].includes(e.type))events.push(e);
       }
       actors.update(units,events,g,dt,elapsed,calm,view.visible);
       const point=actors.live.get(hero.id)?.node.position||hero;

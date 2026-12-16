@@ -52,6 +52,18 @@ const fragmentShader=`
       float clock=1.-smoothstep(0.,px*2.21,abs(progress-r));
       color=mix(tint,vec3(1.,.653,.176),.71*clock+.47*teeth);
       shade=.235+.19*step(r,progress)+.46*clock+.69*line+.38*teeth;
+    } else if(shape>4.5) {
+      // Stone dims while a camp rests. Its last fifteen seconds fill a
+      // gold dial clockwise, distinct from the toothed damage telegraph.
+      float dial=fract(angle/6.2831853+1.);
+      float track=smoothstep(.821,.871,r)*(1.-smoothstep(.936,.956,r));
+      float stroke=smoothstep(.961,.985,r);
+      if(shape>5.5) {
+        color=mix(vec3(.013,.009,.043),tint,step(dial,progress)*track+.087*stroke);
+        shade=.542+.373*track+.16*stroke;
+      } else {
+        shade=step(dial,progress)*track*.907;
+      }
     } else {
       float edge=pow(r,6.);
       float dashes=pow(.5+.5*cos(angle*14.+time*.766),9.);
@@ -91,14 +103,23 @@ export function markers(world,visible) {
     clock.value=time;
     for(const b of g.brush)disc(b,b.r,0x20d1cf,1);
     for(const b of g.bases)disc(b,b.r,colors[b.side],4,1);
-    for(const p of g.shrines)disc(p,p.r,p.side<0?0xce9eff:colors[p.side],4);
+    for(const p of g.shrines) {
+      disc(p,p.r,p.side<0?0xce9eff:colors[p.side],4);
+      if(p.claimant>=0&&p.progress>0)disc(p,p.r,colors[p.claimant],5,p.progress);
+    }
+    for(const camp of g.camps) {
+      const key=camp.kind==='key';
+      const ready=key&&Math.min(...g.bank)<3;
+      if(!camp.alive)disc(camp,3.84,colors[2],6,ready?1-camp.respawn/15:0);
+      else if(ready)disc(camp,3.81,colors[2],4,1,.91);
+    }
     disc(g.vault,g.vault.r,g.vault.open?0xff8025:0xffca51,4,1,g.vault.defeated?.21:.673);
     for(const d of g.drops)disc(d,1.06,0xffcc3e,4,1);
     for(const zone of g.zones) {
       if(zone.end<=g.time||zone.start>g.time)continue;
-      const warn=zone.kind==='danger'||zone.kind==='burn';
+      const warn=zone.side!==h.side&&(zone.kind==='danger'||zone.kind==='burn');
       if(zone.kind==='ward'&&zone.side!==h.side)continue;
-      const color=zone.kind==='burn'?0xff7830:zone.kind==='heal'?0x64ff93:zone.kind==='danger'?0xff2e41:0x6fcaff;
+      const color=warn?(zone.kind==='burn'?0xff7830:0xff2e41):zone.kind==='heal'?0x64ff93:0x6fcaff;
       disc(zone,zone.r,color,warn?3:4,(g.time-zone.start)/(zone.end-zone.start),zone.kind==='ward'?.24:1);
     }
     for(const u of units) {

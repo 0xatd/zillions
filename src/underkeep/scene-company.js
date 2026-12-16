@@ -39,6 +39,15 @@ function dress(u) {
   const mask=new THREE.MeshBasicMaterial({color,depthFunc:THREE.GreaterDepth,depthWrite:false});
   for(const part of pieces) {
     if(part.material.name==='captain_cloth')a.cloth=part.material;
+    if(u.kind==='guard'&&u.side===1) {
+      // Both barracks train the same spearman. Dye only blue fabric and
+      // steel in Dusk livery, preserving gold trim and leather straps.
+      const paint=part.geometry.attributes.color;
+      for(let i=0;i<paint.count;i++) {
+        const r=paint.getX(i),g=paint.getY(i),b=paint.getZ(i);
+        if(b>r*2&&b>g*1.72)paint.setXYZ(i,b,g*.284+r*.384,.32*b+.73*r);
+      }
+    }
     const silhouette=new THREE.Mesh(part.geometry,mask);
     silhouette.renderOrder=1;
     part.add(silhouette);

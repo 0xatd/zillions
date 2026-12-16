@@ -175,7 +175,7 @@ export function effects(c,view,label) {
     for(const e of events) {
       const source=index.get(e.source);
       if(e.type==='hit'&&e.by!==h.id&&e.source!==h.id)continue;
-      if(!['strike','cast','dodge','hit','heal','gold','ping','capture','slain','death','unlock'].includes(e.type)
+      if(!['strike','cast','dodge','hit','heal','gold','ping','capture','slain','death','unlock','camp','warning'].includes(e.type)
         &&!announce[e.type])continue;
       if((e.type==='gold'||e.type==='heal')&&e.source!==h.id&&e.by!==h.id)continue;
       effects.push({...e,kind:e.kind||source?.kind,key:e.key||source?.key,range:source?.range,when:time});
@@ -201,7 +201,7 @@ export function effects(c,view,label) {
       const at=view.project(e.x,e.z,1.16),px=view.pixels;
       c.save();
       c.globalCompositeOperation='lighter';
-      const flash=['impact','death','capture','slain','unlock','ping'].includes(e.type);
+      const flash=['impact','death','capture','slain','unlock','ping','camp','warning'].includes(e.type);
       if(e.type==='cast'||e.type==='dodge')spell(c,view,e,age,tint);
       if(e.type==='strike'&&age<.416)strike(c,view,e,age,tint);
       if(flash&&age<.61) {
