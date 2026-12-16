@@ -1,4 +1,5 @@
 import { actionFor, bindKey, CROWN_ITEM_KEYS, keyLabel, loadBinds } from '../keybinds.js';
+import { capture, fieldCamera, fieldTarget, ungrab } from '../crown/command-field.js';
 import { mapPoint } from '../crown/command-map.js';
 import { HEROES } from './heroes.js';
 import { visible } from './sim.js';
@@ -14,15 +15,15 @@ export const keyForSlot = slot => {
 
 export function helpKeys() {
   return [
-    ['Right-click', 'Move or target an enemy'],
+    ['Right-click', 'Move or focus an enemy. '+label('attack_move')+' + click also targets a foe.'],
     [[1,2,3,4].map(n=>label('ability'+n)).join(' '), 'Use a spell. Left-click to aim, right-click to cancel.'],
     [label('dodge'), 'Dodge toward the cursor'],
-    [label('attack_move')+' / '+label('hero_stop'), 'Attack on the way / stop'],
+    [label('attack_move')+' / '+label('hero_stop')+' / '+label('hero_hold'), 'Attack-move / stop firing / hold and fire'],
     [label('build'), 'Field shop · the fight continues'],
     [CROWN_ITEM_KEYS.map((_,i)=>keyForSlot(i)).filter(Boolean).join(' '), 'Use an active item'],
     [label('stance_rally')+' / Shift+click', 'Signal your partner on the field or map'],
     [label('camera_center')+' / '+label('camera_ally'), 'Follow yourself / your partner'],
-    ['Wheel / middle drag', 'Zoom / pan'],
+    ['Wheel / middle drag', 'Zoom / pan. Orders resume follow.'],
     [label('menu'), 'Cancel aim, close a panel or open the menu'],
     [label('character_sheet'), 'Scoreboard'],
   ];
@@ -31,30 +32,9 @@ export function helpKeys() {
 const vectors={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 const point=p=>floorPoint(p.x,p.z);
 
-// Actor heights in tiles. In the orthographic field each silhouette is
-// upright on screen. Pick the full body at any zoom, plus the footprint.
-const height={hero:3.58,boss:6.34,brute:2.89,mage:2.87,guard:2,raider:2};
-export function pickTarget(g,seat,scene,p,sx,sy) {
-  const base=scene.project(0,0);
-  const tile=Math.abs(scene.project(1,0).x-base.x);
-  const lift=base.y-scene.project(0,0,1).y;
-  let best=1, target=null, depth=-Infinity;
-  for (const u of [...g.heroes,...g.units]) {
-    if (u.side===g.heroes[seat].side || u.hp<=0 || !visible(g,seat,u)) continue;
-    const foot=scene.project(u.x,u.z), radius=u.radius || .8;
-    const top=foot.y-lift*(height[u.kind] || 2)*.8;
-    const dy=Math.max(0,top-sy,sy-(foot.y-.6*lift));
-    const width=Math.max(12,tile*(radius*.64+.25));
-    // For overlapping torsos the actor standing in front wins. At the
-    // edge of a silhouette a direct hit on its neighbor still wins.
-    const rank=Math.max(.28,Math.min(Math.hypot(foot.x-sx,dy)/width,dist(p,u)/(radius+.18)));
-    if (rank<best || (rank===best && foot.y>depth)) {
-      best=rank;
-      depth=foot.y;
-      target=u;
-    }
-  }
-  return target;
+export function pickTarget(g,seat,scene,p,sx,sy,coarse=false) {
+  const foe=u=>u.side!==g.heroes[seat].side && u.hp>0 && visible(g,seat,u);
+  return fieldTarget(scene,[...g.heroes,...g.units],foe,p,sx,sy,coarse);
 }
 
 export const dodge={name:'Dodge',level:1,detail:'Roll toward the cursor to evade danger.',mana:0,cooldown:9,range:5,radius:.75};
@@ -85,38 +65,51 @@ export function preview(g,h,slot,cursor) {
 }
 
 export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,tell,pause}) {
-  let arm=null, cursor=null, drag=null, nextMove=0, camera='self';
+  let arm=null, cursor=null, drag=null, nextMove=0, fallen=false;
+  const camera=fieldCamera(scene);
   const held=new Set(), doc=canvas.ownerDocument, view=doc.defaultView;
   const hero=()=>read().heroes[seat];
   const active=()=>read() && !read().outcome;
   const world=(x,y)=>scene.ground(x,y);
   const position=e=>e.currentTarget===map ? mapPoint(map,e) : world(e.clientX,e.clientY);
-  const target=(e,p)=>pickTarget(read(),seat,scene,p,e.clientX,e.clientY);
+  const target=(e,p)=>pickTarget(read(),seat,scene,p,e.clientX,e.clientY,e.pointerType==='touch');
 
   function cancel() {
     arm=scene.aim=scene.hover=null;
     canvas.style.cursor='';
   }
+  function releaseDrag() {
+    const old=drag;
+    drag=null;
+    ungrab(old);
+  }
   function reset() {
     held.clear();
-    cursor=drag=null;
+    cursor=null;
+    releaseDrag();
     cancel();
+    if (camera.mode!=='self') camera.look();
   }
   function look(p) {
-    camera=p ? 'free' : 'self';
-    if (p) scene.center(p.x,p.z);
-    else scene.center();
+    if (!p) {
+      held.clear();
+      releaseDrag();
+    }
+    camera.look(p);
   }
   function partner() {
     const friend=read().heroes[seat^1];
-    if (camera==='ally') return look();
+    if (camera.mode==='ally') return look();
     if (!friend.hp) return tell(friend.name+' returns in '+Math.ceil(friend.respawn)+'s');
-    camera='ally';
-    scene.center(friend.x,friend.z);
+    camera.look(friend,true);
   }
-  function pan(dx,dz) {
-    camera='free';
-    scene.pan(dx,dz);
+  function issue(cmd) {
+    if (send(cmd)===false) return false;
+    if (cmd.type!=='ping' && camera.mode!=='self') {
+      for (const key of held) if (key.startsWith('camera_')) held.delete(key);
+      camera.look();
+    }
+    return true;
   }
   function aim(type,slot) {
     if (type!=='ping' && hero().hp<=0) return tell('Wait for your return');
@@ -125,24 +118,25 @@ export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,te
     if (reason) return tell(reason);
     cancel();
     toggle('');
-    drag=null;
+    releaseDrag();
     if (spell?.aim==='self') {
-      send({type,slot,x:hero().x,z:hero().z});
+      issue({type,slot,x:hero().x,z:hero().z});
       return;
     }
     arm={type,slot,spell};
     canvas.style.cursor='crosshair';
   }
-  function release(p) {
+  function release(p,enemy) {
     const {type,slot}=arm;
     cancel();
+    if (type==='attack' && enemy) return move(p,enemy);
     const cmd={type,...point(p)};
     if (type==='cast') cmd.slot=slot;
-    if (send(cmd)!==false && type==='attack') scene.mark(cmd.x,cmd.z,true);
+    if (issue(cmd) && type==='attack') scene.mark(cmd.x,cmd.z,true);
   }
   function move(p,enemy) {
     const cmd=enemy ? {type:'attack',target:enemy.id} : {type:'move',...point(p)};
-    if (send(cmd)!==false) scene.mark(enemy?enemy.x:cmd.x,enemy?enemy.z:cmd.z,!!enemy);
+    if (issue(cmd)) scene.mark(enemy?enemy.x:cmd.x,enemy?enemy.z:cmd.z,!!enemy);
     nextMove=read().time+.13;
   }
   function destination(p,signal,march) {
@@ -154,16 +148,16 @@ export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,te
     look(p);
   }
   function press(e) {
-    if (!active() || drag) return;
+    if (!active() || e.isPrimary===false) return;
     e.preventDefault();
+    releaseDrag();
     if (doc.activeElement?.closest('.uk-hud')) doc.activeElement.blur();
     const mini=e.currentTarget===map;
     const p=position(e);
     if (!p) return;
     if (e.button===2 && arm) return cancel();
     if (e.button===1 || (mini && !arm && !e.shiftKey && e.button===0)) {
-      drag={id:e.pointerId,kind:mini?'map':'pan',p};
-      e.currentTarget.setPointerCapture(e.pointerId);
+      drag=capture(e,{kind:mini?'map':'pan',p});
       if (mini) look(p);
       return;
     }
@@ -172,23 +166,23 @@ export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,te
       send({type:'ping',...point(p)});
       return;
     }
-    if (arm) return release(p);
+    const enemy=!mini && (!arm || arm.type==='attack') && target(e,p);
+    if (arm) return release(p,enemy);
     if (!hero().hp) return;
-    const enemy=!mini && target(e,p);
     move(p,enemy);
-    if (e.button===2 && !enemy) {
-      drag={id:e.pointerId,kind:'move',p};
-      e.currentTarget.setPointerCapture(e.pointerId);
+    if (!mini && e.button===2 && !enemy) {
+      drag=capture(e,{kind:'move',p});
     }
   }
   function pointer(e) {
     if (!active()) return;
-    if (e.currentTarget===canvas) cursor={clientX:e.clientX,clientY:e.clientY};
+    if (e.currentTarget===canvas) cursor={clientX:e.clientX,clientY:e.clientY,pointerType:e.pointerType};
     if (!drag || e.pointerId!==drag.id) return;
+    if (e.pointerType==='mouse' && !(e.buttons & drag.buttons)) return reset();
     const p=position(e);
     if (!p) return;
     if (drag.kind==='map') look(p);
-    else if (drag.kind==='pan') pan(drag.p.x-p.x,drag.p.z-p.z);
+    else if (drag.kind==='pan') camera.pan(drag.p.x-p.x,drag.p.z-p.z);
     else if (read().time>=nextMove && Math.hypot(drag.p.x-p.x,drag.p.z-p.z)>.5) {
       drag.p=p;
       move(p);
@@ -199,9 +193,9 @@ export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,te
     on(surface,'pointerdown',press);
     on(surface,'pointermove',pointer);
     on(surface,'pointerleave',()=>{cursor=scene.hover=scene.aim=null;});
-    for (const kind of ['pointerup','lostpointercapture','pointercancel']) {
-      on(surface,kind,e=>{if (e.pointerId===drag?.id) drag=null;});
-    }
+    on(surface,'pointerup',e=>{if (e.pointerId===drag?.id) drag=null;});
+    on(surface,'lostpointercapture',e=>{if (e.pointerId===drag?.id) reset();});
+    on(surface,'pointercancel',reset);
   }
   on(canvas,'wheel',e=>{
     if (!active() || e.ctrlKey) return;
@@ -209,6 +203,7 @@ export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,te
     scene.zoom(Math.sign(e.deltaY));
   },{passive:false});
   on(view,'blur',reset);
+  on(doc,'visibilitychange',()=>{if (doc.hidden) reset();});
   on(view,'keydown',e=>{
     if (!active() || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey ||
         e.target.closest?.('input,select,textarea,[contenteditable="true"]')) return;
@@ -223,7 +218,10 @@ export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,te
     else if (action==='camera_ally') run=partner;
     else if (action==='camera_keep') run=()=>look(read().bases[hero().side]);
     else if (action==='stance_rally') run=()=>aim('ping');
-    else if (action==='hero_stop' || action==='hero_hold') run=()=>{reset();send({type:'stop'});};
+    else if (action==='hero_stop' || action==='hero_hold') run=()=>{
+      reset();
+      send({type:action==='hero_hold'?'hold':'stop'});
+    };
     else if (action==='attack_move') run=()=>aim('attack');
     else if (action==='dodge') run=()=>{
       aim('dodge',4);
@@ -240,11 +238,12 @@ export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,te
   on(view,'keyup',e=>held.delete(actionFor(loadBinds(),bindKey(e),'battle')));
   function update(dt) {
     const g=read(), h=hero(), ally=g.heroes[seat^1];
-    if (camera==='ally') {
-      if (!ally.hp) look();
-      else scene.center(ally.x,ally.z);
+    const dead=h.hp<=0;
+    if (fallen!==dead) {
+      fallen=dead;
+      reset();
     }
-    if (!h.hp && arm?.type!=='ping') cancel();
+    camera.update(dt,ally,arm || drag || held.size);
     if (held.size) {
       for (const kind of ['camera','move']) {
         let dx=0,dz=0;
@@ -253,16 +252,17 @@ export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,te
         }
         const length=Math.hypot(dx,dz);
         if (!length) continue;
-        if (kind==='camera') pan(dx*dt*22/length,dz*dt*22/length);
+        if (kind==='camera') camera.pan(dx*dt*22/length,dz*dt*22/length);
         else if (h.hp && g.time>=nextMove) move(point({x:h.x+dx*2.2/length,z:h.z+dz*2.2/length}));
       }
     }
     const p=cursor && world(cursor.clientX,cursor.clientY);
     const spell=arm?.spell;
     scene.aim=p && spell ? preview(g,h,arm.slot,p) : null;
-    const enemy=!arm && p && target(cursor,p);
+    const enemy=(!arm || arm.type==='attack') && p && target(cursor,p);
     scene.hover=enemy?.id ?? null;
     canvas.style.cursor=arm ? 'crosshair' : enemy ? 'pointer' : '';
   }
-  return {cancel,reset,aim,look,partner,destination,update,get arm(){return arm;},get camera(){return camera;}};
+  return {cancel,reset,aim,look,partner,destination,update,get arm(){return arm;},get camera(){return camera.mode;},
+    get followIn(){return camera.followIn;}};
 }

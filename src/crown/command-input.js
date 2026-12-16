@@ -1,4 +1,5 @@
 import { actionFor, bindKey, CROWN_ITEM_KEYS, keyLabel, loadBinds } from '../keybinds.js';
+import { capture, fieldCamera, fieldTarget, ungrab } from './command-field.js';
 import { mapPoint } from './command-map.js';
 
 const binds = () => loadBinds();
@@ -13,20 +14,9 @@ export function slotLabel(slot) {
 // Prefer a visible opponent under the cursor to the patch of ground behind
 // the model. Ignore the hidden entries also excluded by the renderer.
 export function pickFoe(g,scene,spot,sx,sy,coarse) {
-  let pick = null, best = Infinity;
-  for (const unit of g.units) {
-    if (unit.side !== 1 || unit.hidden || unit.hp <= 0) continue;
-    const height = unit.kind === 'boss' ? 1.5 : .85;
-    const center = scene.project(unit.x,unit.z,height);
-    if (!center) continue;
-    const pixels = Math.hypot(center.x-sx,center.y-sy);
-    const radius = (coarse ? 23 : 14) + 6 * unit.radius;
-    const gap = Math.hypot(unit.x-spot.x,unit.z-spot.z);
-    const rank = Math.min(pixels / radius, gap / (unit.radius + .24));
-    if (rank <= 1 && rank < best) { best=rank; pick=unit; }
-  }
+  const pick=fieldTarget(scene,g.units,u=>u.side===1 && !u.hidden && u.hp>0,spot,sx,sy,coarse);
   if (pick) return pick;
-  return g.structures.find(b => b.side===1 && b.hp > 0 && !['wall','post'].includes(b.kind)
+  return g.structures.find(b => b.side===1 && b.hp > 0 && !b.hidden && !['wall','post','house'].includes(b.kind)
     && Math.abs(b.x-spot.x) <= b.w/2 && Math.abs(b.z-spot.z) <= b.d/2);
 }
 
@@ -34,39 +24,54 @@ const vectors = {up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 
 export function battleInput(api) {
   const {canvas,map,g,scene,send,books,tell,audio,signal,readPanel,menu,shop,use,mute,announce} = api;
-  let point = null, arm = null, pressed = null, nextMove = 0, free = false;
-  let tracking = false, portrait = false;
-  const held = new Set(), touches = new Map();
+  let point=null, arm=null, pressed=null, nextMove=0, portrait=false, fallen=false;
+  const held=new Set(), touches=new Map(), view=fieldCamera(scene);
   const accepts = () => !readPanel() && !g.outcome;
+  function releaseDrag() {
+    const old=pressed;
+    pressed=null;
+    ungrab(old);
+  }
   function camera(x,z) {
-    tracking=false;
     if (!portrait) scene.hover=null;
-    free = x != null;
-    scene.center(x,z);
+    if (x==null) {
+      held.clear();
+      releaseDrag();
+      view.look();
+    } else view.look({x,z});
   }
   function locateAlly() {
     const c=g.companion;
-    if (!c || tracking) return camera();
+    if (!c || view.mode==='ally') return camera();
     if (c.hp<=0) return tell(c.name+' returns in '+Math.ceil(c.respawn)+'s');
-    camera(c.x,c.z);
-    tracking=true;
+    view.look(c,true);
     scene.hover=c.id;
   }
   function highlightAlly(value) {
     portrait=value;
-    scene.hover=(portrait || tracking) && g.companion.hp>0 ? g.companion.id : null;
-  }
-  function pan(dx,dz) {
-    scene.pan(dx,dz);
-    tracking=false;
-    free=true;
+    scene.hover=(portrait || view.mode==='ally') && g.companion?.hp>0 ? g.companion.id : null;
   }
   function reset() {
     held.clear();
+    for (const id of touches.keys()) ungrab({el:canvas,id});
     touches.clear();
-    pressed = null;
-    point = null;
+    portrait=false;
+    releaseDrag();
+    point=null;
     cancel();
+    if (view.mode!=='self') view.look();
+  }
+  function issue(cmd) {
+    if (!send(cmd)) return false;
+    if (view.mode!=='self') {
+      for (const key of held) if (key.startsWith('camera_')) held.delete(key);
+      view.look();
+    }
+    if (cmd.type==='attack' || cmd.type==='move') {
+      const at=cmd.target==null && g.hero.goal || cmd;
+      scene.mark?.(at.x,at.z,cmd.type==='attack');
+    }
+    return true;
   }
   function span() {
     const [a,b]=touches.values();
@@ -91,7 +96,7 @@ export function battleInput(api) {
   }
   function preview() {
     const c=g.companion;
-    const highlight=c?.hp>0 && (portrait || tracking) && !arm;
+    const highlight=c?.hp>0 && (portrait || view.mode==='ally') && !arm;
     if (!point) {
       scene.hover=highlight?c.id:null;
       return;
@@ -105,7 +110,7 @@ export function battleInput(api) {
       const at=scene.project(c.x,c.z,.9);
       if (highlight || Math.hypot(at.x-x,at.y-y)<23) scene.hover=c.id;
     }
-    if (arm) {
+    if (arm && arm.type!=='attack') {
       const h = g.hero;
       const distance = Math.hypot(spot.x-h.x,spot.z-h.z);
       const scale = arm.range && distance > arm.range ? arm.range/distance : 1;
@@ -121,15 +126,13 @@ export function battleInput(api) {
     if (arm && arm.type!=='attack') command = { type:arm.type,slot:arm.slot,x,z };
     else if (foe) command = { type:'attack',target:foe.id,x:foe.x,z:foe.z };
     else command = { type:arm ? 'attack' : 'move',x,z };
-    if (send(command)) {
-      if (command.type==='attack' || command.type==='move') scene.mark?.(command.x,command.z);
-      cancel();
-    }
+    if (issue(command)) cancel();
   }
   function select(type,slot,quick=false) {
     if (!accepts()) return;
     const h = g.hero;
     if (h.hp<=0) return;
+    releaseDrag();
     if (arm && arm.type===type && arm.slot===slot) {
       if (quick && point) act(scene.ground(point.x,point.y));
       else cancel();
@@ -142,7 +145,7 @@ export function battleInput(api) {
       if (h.level < def.level) return tell(def.name + ' unlocks at level ' + def.level);
       if (h.cd[slot] > 0) return tell(def.name + ' ready in ' + Math.ceil(h.cd[slot]) + 's');
       if (h.mana < def.mana) return tell('Need ' + Math.ceil(def.mana-h.mana) + ' more mana');
-      if (def.aim==='self') { send({type,slot}); return; }
+      if (def.aim==='self') { issue({type,slot}); return; }
     } else if (type==='dodge') {
       if (h.dodgeCd>0) return tell('Dodge ready in ' + Math.ceil(h.dodgeCd) + 's');
       def = {name:'Dodge',range:5,radius:.7};
@@ -154,6 +157,7 @@ export function battleInput(api) {
   function field(e) {
     if (!accepts() || e.button > 2 || pinch(e) || !e.isPrimary) return;
     e.preventDefault();
+    releaseDrag();
     audio.start();
     const onMap = e.currentTarget===map;
     if (e.button===2 && arm) { cancel(); return; }
@@ -163,8 +167,7 @@ export function battleInput(api) {
       const target=onMap?null:pickFoe(g,scene,spot,e.clientX,e.clientY,false);
       act(spot,target);
       if (!onMap && !target) {
-        pressed={id:e.pointerId,x:e.clientX,y:e.clientY,walk:true,next:g.time+.16};
-        canvas.setPointerCapture(e.pointerId);
+        pressed=capture(e,{x:e.clientX,y:e.clientY,walk:true,next:g.time+.16});
       }
       return;
     }
@@ -173,13 +176,18 @@ export function battleInput(api) {
       if (arm) { act(at); return; }
       camera(at.x,at.z);
     }
-    pressed = {onMap,id:e.pointerId,x:e.clientX,y:e.clientY,pan:e.button===1};
-    e.currentTarget.setPointerCapture(e.pointerId);
+    // A moving target can cross another silhouette between press and
+    // release. Keep the pressed target unless this becomes a camera drag.
+    const x=e.clientX, y=e.clientY;
+    const spot=!onMap && e.button===0 && (!arm || arm.type==='attack') && scene.ground(x,y);
+    const enemy=spot && pickFoe(g,scene,spot,x,y,e.pointerType!=='mouse');
+    pressed=capture(e,{onMap,x,y,enemy,pan:e.button===1});
   }
   function move(e) {
     if (!accepts() || pinch(e) || !e.isPrimary) return;
     const x=e.clientX, y=e.clientY, coarse=e.pointerType!=='mouse';
     if (pressed && pressed.id===e.pointerId) {
+      if (e.pointerType==='mouse' && !(e.buttons & pressed.buttons)) return reset();
       if (pressed.walk) {
         if (!arm && g.time>=pressed.next && Math.hypot(x-pressed.x,y-pressed.y)>8) {
           act(scene.ground(x,y));
@@ -195,7 +203,7 @@ export function battleInput(api) {
       }
       if ((!arm && Math.hypot(x-pressed.x,y-pressed.y) > (coarse ? 15 : 8)) || pressed.pan) {
         const from=scene.ground(pressed.x,pressed.y), to=scene.ground(x,y);
-        if (from && to) pan(from.x-to.x,from.z-to.z);
+        if (from && to) view.pan(from.x-to.x,from.z-to.z);
         Object.assign(pressed,{pan:true,x,y});
         return;
       }
@@ -210,7 +218,10 @@ export function battleInput(api) {
     if (!accepts() || previous.pan || previous.onMap || previous.walk) return;
     const x=e.clientX, y=e.clientY, coarse=e.pointerType!=='mouse';
     const spot = scene.ground(x,y);
-    if (spot) act(spot,pickFoe(g,scene,spot,x,y,coarse));
+    const locked=previous.enemy;
+    if (locked && (locked.hidden || !locked.hp ||
+        (!g.units.includes(locked) && !g.structures.includes(locked)))) cancel();
+    else if (spot) act(spot,locked || pickFoe(g,scene,spot,x,y,coarse));
     if (coarse) point = null;
   }
   function keydown(e) {
@@ -231,7 +242,10 @@ export function battleInput(api) {
       else if (action==='camera_keep' && g.keep) call=()=>camera(g.keep.x,g.keep.z);
       else if (action==='attack_move') call=()=>select('attack');
       else if (action==='dodge') call=()=>select('dodge',undefined,true);
-      else if (action==='hero_stop' || action==='hero_hold') call=()=>{ cancel(); send({type:'stop'}); };
+      else if (action==='hero_stop' || action==='hero_hold') call=()=>{
+        reset();
+        issue({type:action==='hero_hold'?'hold':'stop'});
+      };
       else if (vectors[action?.split('_')[1]]) call=()=>held.add(action);
     }
     if (!call) return;
@@ -241,11 +255,12 @@ export function battleInput(api) {
   }
   function update(dt) {
     if (!accepts()) return;
-    if (g.hero.hp<=0) cancel();
-    if (tracking) {
-      if (g.companion.hp>0) scene.center(g.companion.x,g.companion.z);
-      else camera();
+    const dead=g.hero.hp<=0;
+    if (dead!==fallen) {
+      fallen=dead;
+      reset();
     }
+    view.update(dt,g.companion,arm || pressed || held.size || touches.size);
     if (held.size) {
       for (const kind of ['camera','move']) {
         let dx=0,dz=0;
@@ -256,10 +271,10 @@ export function battleInput(api) {
         }
         if (!dx && !dz) continue;
         const norm=Math.hypot(dx,dz);
-        if (kind==='camera') pan(dx*26*dt/norm,dz*26*dt/norm);
+        if (kind==='camera') view.pan(dx*26*dt/norm,dz*26*dt/norm);
         else if (nextMove <= g.time && g.hero.hp>0) {
           nextMove=g.time+.13;
-          send({type:'move',x:g.hero.x+dx*1.65/norm,z:g.hero.z+dz*1.65/norm});
+          issue({type:'move',x:g.hero.x+dx*1.65/norm,z:g.hero.z+dz*1.65/norm});
         }
       }
     }
@@ -268,7 +283,7 @@ export function battleInput(api) {
   const on=(el,name,fn,options) => el.addEventListener(name,fn,{signal,...options});
   function lost(e) {
     touches.delete(e.pointerId);
-    if (pressed?.id===e.pointerId) pressed=null;
+    if (pressed?.id===e.pointerId || e.type==='pointercancel') reset();
   }
   for (const el of [canvas,map]) {
     on(el,'pointerdown',field);
@@ -280,10 +295,16 @@ export function battleInput(api) {
   }
   on(canvas,'pointerleave',()=>{ point=scene.aim=scene.hover=null;canvas.style.cursor=''; });
   on(canvas,'wheel',e=>{ if (accepts() && !e.ctrlKey) {e.preventDefault();scene.zoom(e.deltaY);} },{passive:false});
-  on(window,'keydown',keydown,{capture:true});
-  on(window,'keyup',e=>held.delete(actionFor(binds(),bindKey(e),'battle')));
-  on(window,'blur',reset);
-  on(document,'visibilitychange',()=>{ if (document.hidden && accepts()) announce(); });
+  const doc=canvas.ownerDocument;
+  on(doc.defaultView,'keydown',keydown,{capture:true});
+  on(doc.defaultView,'keyup',e=>held.delete(actionFor(binds(),bindKey(e),'battle')));
+  on(doc.defaultView,'blur',reset);
+  on(doc,'visibilitychange',()=>{
+    if (!doc.hidden) return;
+    reset();
+    if (accepts()) announce();
+  });
   return { select, cancel, reset, camera, update, locateAlly, highlightAlly,
-    get arm(){return arm;},get free(){return free;}, get tracking(){return tracking;} };
+    get arm(){return arm;},get free(){return view.mode!=='self';},
+    get tracking(){return view.mode==='ally';},get followIn(){return view.followIn;} };
 }
