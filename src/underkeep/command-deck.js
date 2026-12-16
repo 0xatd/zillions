@@ -114,7 +114,9 @@ export function describe(button,g,seat,shop) {
   if (button.hasAttribute('data-skill')) {
     const n=Number(button.dataset.skill), s=skill(h,n);
     const action=h.level<s.level?'Unlocks at level '+s.level:s.aim==='self'?'Instant':'Aim, then left-click';
-    return [s.name,s.detail,action+' · '+s.cooldown+'s cooldown'+(s.mana?' · '+s.mana+' mana':'')];
+    const stats=n===4 ? (h.treasure?'Shorter roll while carrying treasure.':'') :
+      h.power>1 ? 'Base values shown · Spell power '+Math.round(h.power*100)+'%' : '';
+    return [s.name,s.detail,action+' · '+s.cooldown+'s cooldown'+(s.mana?' · '+s.mana+' mana':'')+(stats?'\n'+stats:'')];
   }
   if (button.hasAttribute('data-slot')) {
     const slot=Number(button.dataset.slot), i=gear(h.items[slot]);
@@ -133,8 +135,11 @@ export function describe(button,g,seat,shop) {
     'The battle continues while you shop.'];
   if (button.matches('.uk-call')) return ['Signal your partner','Call for help at a location. Your ally can see the signal on the map.',
     'Shift+click on the map or field'];
-  if (button.matches('.rc-goal')) return ['Current objective','Click to look there. Right-click on the map to move.',
-    label('camera_center')+' to follow '+h.name];
-  if (button.matches('.uk-bank')) return ['Scoreboard','Bank three keys to awaken the Warden. Either team can seize the treasure.',
+  if (button.matches('.rc-goal,.uk-watch,.uk-ping')) {
+    const what=button.matches('.uk-watch') ? 'Next key · Dotted ring' : button.matches('.uk-ping') ? 'Team signal' : 'Current objective';
+    return [what,'Click to look, right-click to move, or Shift-click to signal your partner.',
+      label('camera_center')+' to follow '+h.name];
+  }
+  if (button.matches('.uk-bank')) return ['Scoreboard · '+(h.side?'Dusk':'Dawn'),'Bank three keys for +25% damage to the Warden. Either side can seize the treasure.',
     label('character_sheet')+' to inspect both teams'];
 }

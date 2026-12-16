@@ -48,6 +48,19 @@ function ground(canvas,g) {
   return paper;
 }
 
+// A fixed clock above the map lets allies plan their route between waves.
+// Never sort the shared array. Its order matters to the next simulation tick.
+export function nextCamp(g) {
+  if (g.vault.defeated || g.bank.every(n=>n>=3)) return null;
+  let next=null;
+  for (const c of g.camps) {
+    if (c.kind!=='key' || c.alive || c.respawn<=0) continue;
+    if (!next || c.respawn<next.respawn) next=c;
+  }
+  return next;
+}
+export const corner=c=>(c.z<32?'N':'S')+(c.x<40?'W':'E');
+
 // The terrain is static for one match. Actors, fog, pings and camera
 // are sampled from the latest snapshot, even across an online rejoin.
 export function minimap(canvas,seat,scene) {
@@ -92,6 +105,12 @@ export function minimap(canvas,seat,scene) {
         dot(c,p.x,p.z,1.48,dark);
         dot(c,p.x,p.z,1,sun);
       }
+    }
+    const soon=nextCamp(g);
+    if (soon) {
+      c.setLineDash([1.15,1.02]);
+      ring(c,soon.x,soon.z,3.7,soon.respawn<=15?sun:'#f1eeff',.68);
+      c.setLineDash([]);
     }
     for (const d of g.drops) {
       if (d.kind==='key') key(c,d,'white');

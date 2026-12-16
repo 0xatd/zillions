@@ -8,7 +8,7 @@ export const usage=item=>item.consumable ? 'Single use' : item.active ? 'Activat
 
 export function suggest(h) {
   const available=ITEMS.filter(i=>!i.consumable && canBuy(h,i.key));
-  const first=h.key==='turtle' || h.key==='axe' ? 'brooch' : 'thorn';
+  const first=({turtle:'brooch',axe:'brooch',lina:'amber',vesper:'amber'})[h.key] || 'thorn';
   return available.find(i=>i.recipe?.some(k=>h.items.includes(k)))
     || available.find(i=>i.key===first) || available[0] || gear(first);
 }

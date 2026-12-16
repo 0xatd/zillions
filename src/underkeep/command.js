@@ -4,7 +4,7 @@ import { battlePreferences } from '../crown/command-audio.js';
 import { LIMIT, objective } from './sim.js';
 import { face, keyIcon } from './command-art.js';
 import { controls, label } from './command-input.js';
-import { minimap } from './command-map.js';
+import { corner, minimap, nextCamp } from './command-map.js';
 import { binder, carry, deck, describe } from './command-deck.js';
 import { gear, panels, scoreboard, trading } from './command-panels.js';
 import { guidance } from './command-guidance.js';
@@ -30,15 +30,18 @@ function markup() {
       </button>
       <div class="rc-tools">
         <button class="uk-bank rc-panel" aria-expanded="false" aria-label="Scoreboard">
-          <span>${keyIcon}<span class="uk-race"></span></span>
+          <span><i>${keyIcon}</i><span class="uk-race"></span><span class="uk-rival"></span></span>
           <span class="uk-clock"></span>
         </button>
         <button class="rc-pause rc-panel" aria-label="Menu and controls">${sigil('pause')}</button>
       </div>
     </div>
-    <div class="rc-news" role="status" hidden></div>
-    <button class="uk-ping" hidden>${sigil('flag')}<span></span></button>
+    <div class="uk-feed">
+      <button class="uk-ping" hidden>${sigil('flag')}<span></span></button>
+      <div class="rc-news" role="status" hidden></div>
+    </div>
     <div class="rc-atlas rc-panel">
+      <button class="uk-watch" hidden>${keyIcon}<span></span><b></b></button>
       <canvas class="rc-map" width="400" height="320" aria-label="Dungeon map. Click to look, right-click to move and Shift-click to signal."></canvas>
     </div>
     ${deck()}${panels()}
@@ -49,8 +52,10 @@ function markup() {
 function header(q,seat) {
   const target=q('.rc-goal strong'), hint=q('.rc-hint'), ally=q('.rc-ally');
   const name=q('.rc-ally strong'), hp=q('.rc-ally b'), meter=q('.rc-ally i'), state=q('.rc-autocast');
-  const race=q('.uk-race'), timer=q('.uk-clock');
-  let last='';
+  const race=q('.uk-race'), rival=q('.uk-rival'), timer=q('.uk-clock'), icon=q('.uk-bank i');
+  const watch=q('.uk-watch'), when=q('.uk-watch b'), where=q('.uk-watch span');
+  const teams=['Dawn','Dusk'];
+  let last='',opened=false;
   return (g,goal,camera)=>{
     const h=g.heroes[seat], friend=g.heroes[seat^1];
     if (last!==friend.key) {
@@ -64,15 +69,30 @@ function header(q,seat) {
     ally.classList.toggle('rc-tracking',camera==='ally');
     const badge=carry(friend) || (friend.hp<=0?'Returning':camera==='ally'?'Following':g.bots[seat^1]?'Bot partner':'Partner');
     write(state,badge+' · '+label('camera_ally'));
-    write(target,goal.title);
+    const active=g.camps.find(c=>c.kind==='key' && c.alive && c.x===goal.x && c.z===goal.z);
+    write(target,active ? 'Clear the '+corner(active)+' key camp' : goal.title);
     write(hint,goal.detail);
+    const next=nextCamp(g);
+    watch.hidden=!next;
+    if (next) {
+      write(where,'Next · '+corner(next));
+      write(when,clock(next.respawn));
+      watch.classList.toggle('uk-soon',next.respawn<=15);
+    }
     const boss=g.vault.open && g.units.find(u=>u.kind==='boss');
     const carrier=g.heroes.find(u=>u.treasure);
     const enemy=carrier && carrier.side!==h.side;
     target.classList.toggle('rc-breach',!!enemy);
-    write(race,carrier ? carrier===h?'You carry it':(enemy?'Rival':'Ally')+' carrier' :
+    if (opened!==g.vault.open) {
+      opened=g.vault.open;
+      icon.innerHTML=opened?sigil('crown'):keyIcon;
+    }
+    race.classList.toggle('uk-enemy',!!enemy);
+    race.classList.toggle('uk-own',!opened);
+    write(race,carrier ? carrier===h?'You carry it':carrier.name+(enemy?' · Rival':' · Ally') :
       boss ? 'Warden '+percent(boss.hp,boss.maxHp) : g.vault.defeated ? 'Treasure loose' :
-      'Us '+g.bank[h.side]+'/3   ·   Them '+g.bank[1-h.side]+'/3');
+      teams[h.side]+' '+g.bank[h.side]+'/3');
+    write(rival,opened?'':teams[1-h.side]+' '+g.bank[1-h.side]+'/3');
     write(timer,clock(LIMIT-g.time));
   };
 }
@@ -139,6 +159,11 @@ export function mountCommand(root,canvas,scene,seat,{send,pause}) {
     if (h.itemCd[item.key]>0) return tell(item.name+' in '+Math.ceil(h.itemCd[item.key])+'s');
     submit({type:'use',slot});
   }
+  function pointAt(button) {
+    if (button===pingButton) return ping;
+    if (button.matches('.uk-watch')) return nextCamp(g);
+    if (button.matches('.rc-goal')) return objective(g,seat);
+  }
   function click(e) {
     const button=e.target.closest('button');
     if (!button || !read() || g.outcome) return;
@@ -153,10 +178,9 @@ export function mountCommand(root,canvas,scene,seat,{send,pause}) {
     else if ('slot' in data) use(Number(data.slot));
     else if ('skill' in data) input.aim(data.skill==='4'?'dodge':'cast',Number(data.skill));
     else if (button.matches('.rc-hero,.rc-return')) input.look();
-    else if (button.matches('.rc-goal')) input.look(objective(g,seat));
+    else if (button.matches('.rc-goal,.uk-watch,.uk-ping')) input.destination(pointAt(button),e.shiftKey,false);
     else if (button.matches('.rc-ally')) input.partner();
     else if (button.matches('.uk-call')) input.aim('ping');
-    else if (button===pingButton && ping) input.look(ping);
     else if (button.closest('.rc-aim')) input.cancel();
     if (e.detail) button.blur();
   }
@@ -180,7 +204,14 @@ export function mountCommand(root,canvas,scene,seat,{send,pause}) {
   on(root,'pointerout',e=>{if (tooltip && !tooltip.contains(e.relatedTarget)) closeTip();});
   on(root,'focusin',showTip);
   on(root,'focusout',closeTip);
-  on(root,'contextmenu',e=>e.preventDefault());
+  on(root,'contextmenu',e=>{
+    e.preventDefault();
+    const button=e.target.closest('.rc-goal,.uk-watch,.uk-ping');
+    if (button && read()) {
+      closeTip();
+      input.destination(pointAt(button),e.shiftKey,true);
+    }
+  });
   on(window,'resize',closeTip);
 
   function feedback() {
@@ -205,7 +236,8 @@ export function mountCommand(root,canvas,scene,seat,{send,pause}) {
       else if (mine && e.type==='sell') tell(gear(e.key).name+' sold · +'+e.amount+' gold');
       else if (mine && e.type==='use') tell(gear(e.key).name+' used');
       else if (mine && e.type==='level') tell(e.text,1);
-      else if (['bank','capture','unlock','slain'].includes(e.type)) tell(e.text,3,3);
+      else if (['bank','unlock','slain'].includes(e.type)) tell(e.text,4,3);
+      else if (['capture','camp','warning'].includes(e.type)) tell(e.text,2,3);
       else if ((e.type==='drop' || e.type==='pickup') && (mine || e.kind==='treasure')) tell(e.text,3,3);
       else if (mine && e.type==='respawn') {killer='';input.look();}
     }

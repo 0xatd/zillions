@@ -132,6 +132,14 @@ export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,te
     if (send(cmd)!==false) scene.mark(enemy?enemy.x:cmd.x,enemy?enemy.z:cmd.z,!!enemy);
     nextMove=read().time+.13;
   }
+  function destination(p,signal,march) {
+    if (!active() || !p) return;
+    if (signal) return send({type:'ping',...point(p)});
+    if (march && arm) return cancel();
+    if (arm) return release(p);
+    if (march) return move(p);
+    look(p);
+  }
   function press(e) {
     if (!active() || drag) return;
     e.preventDefault();
@@ -243,5 +251,5 @@ export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,te
     scene.hover=enemy?.id ?? null;
     canvas.style.cursor=arm ? 'crosshair' : enemy ? 'pointer' : '';
   }
-  return {cancel,reset,aim,look,partner,update,get arm(){return arm;},get camera(){return camera;}};
+  return {cancel,reset,aim,look,partner,destination,update,get arm(){return arm;},get camera(){return camera;}};
 }

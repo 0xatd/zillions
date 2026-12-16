@@ -11,7 +11,15 @@
 .uk-hud .rc-head {grid-template-columns:1fr minmax(320px,auto) 1fr;gap:14px}
 .uk-hud .rc-goal {max-width:clamp(380px,36vw,560px);min-width:345px}
 .uk-hud .rc-hint {display:block;font-size:16px}
-.uk-hud .rc-news {top:calc(var(--top) + 87px)}
+.uk-feed {
+  display:grid;justify-items:start;gap:8px;position:absolute;left:var(--side);
+  top:calc(var(--top) + 77px);max-width:clamp(220px,24vw,340px);
+}
+.uk-feed .rc-news {
+  position:static;transform:none;min-width:0;max-width:100%;padding:8px 13px;
+  border-radius:4px;background:linear-gradient(110deg,#170d24f7,#1e1647c9);color:#ffdf91;
+  border-left:3px solid var(--sun);font-size:16px;text-align:left;line-height:1.16;
+}
 .uk-hud .rc-ally-info {width:110px}
 .uk-hud .rc-ally-info strong {color:var(--ally)}
 .uk-hud .rc-ally-info b {font-size:14px}
@@ -23,13 +31,17 @@
 }
 .uk-call svg,.uk-ping svg {color:var(--ally)}
 .uk-hud .uk-ping {
-  display:flex;align-items:center;gap:7px;position:absolute;left:var(--side);
-  top:calc(var(--top) + 75px);background:#102841f7;
+  display:flex;align-items:center;gap:7px;background:#102841f7;
   border:1px solid var(--ally);box-shadow:var(--metal);padding:8px 16px;
 }
 .uk-hud .uk-bank {display:flex;align-items:center;gap:12px;min-height:52px;padding:7px 13px}
 .uk-bank>span:first-child {display:flex;gap:6px;align-items:center}
-.uk-race {white-space:pre}
+.uk-bank i {color:var(--sun)}
+.uk-race,.uk-rival {white-space:nowrap}
+.uk-race.uk-own {color:var(--ally)}
+.uk-rival,.uk-race.uk-enemy {color:var(--rival)}
+.uk-rival:not(:empty)::before {content:'·';color:var(--faint);margin-right:.4em}
+.uk-rival:empty {display:none}
 .uk-clock {font-size:19px;color:var(--sun);border-left:var(--edge);padding-left:12px}
 .uk-hud .rc-aim button {pointer-events:auto}
 .uk-hud.rc-aiming .uk-call {color:var(--ally)}
@@ -44,6 +56,13 @@
 .uk-hud .rc-tooltip {max-width:min(310px,90vw);z-index:5;pointer-events:none}
 .uk-hud .rc-tooltip small {white-space:pre-line}
 .uk-hud .rc-atlas {width:clamp(148px,14.7vw,216px)}
+.uk-hud .uk-watch {
+  position:absolute;bottom:calc(100% + 12px);left:0;width:100%;display:flex;align-items:center;
+  justify-content:center;gap:5px;padding:5px 3px;color:#e6edff;font-size:15px;
+  background:var(--inlay);box-shadow:var(--metal);border:var(--edge);border-radius:6px;
+}
+.uk-watch b {color:var(--sun);min-width:2.3em}
+.uk-hud .uk-soon {border-color:var(--sun);color:var(--sun)}
 .uk-hud .rc-lesson {text-wrap:balance}
 .uk-hud .rc-shop[aria-expanded="true"],.uk-hud .uk-bank[aria-expanded="true"] {outline:2px solid var(--sun);outline-offset:3px}
 .uk-hud .rc-enamel {
@@ -139,7 +158,6 @@
 }
 @media(max-width:1120px) {
   .uk-hud .uk-panel {top:calc(var(--top) + 98px)}
-  .uk-hud .rc-news {top:calc(var(--top) + 94px)}
   .uk-hud .uk-panel>small {display:none}
 }
 @media(max-height:690px) {

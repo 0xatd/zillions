@@ -7,6 +7,7 @@ import { controls, helpKeys, keyForSlot, pickTarget, preview, skill } from '../s
 import { icon, face } from '../src/underkeep/command-art.js';
 import { suggest } from '../src/underkeep/command-panels.js';
 import { guidance } from '../src/underkeep/command-guidance.js';
+import { corner, nextCamp } from '../src/underkeep/command-map.js';
 
 const game=key=>createMatch({seed:12,keys:[key],bots:[false,false,false,false]});
 
@@ -96,6 +97,23 @@ test('an affordable recipe takes precedence over duplicate shop suggestions',()=
   const upgrade=suggest(h);
   assert.ok(ITEMS.includes(upgrade) && upgrade.recipe.includes(starter.key));
   assert.deepEqual(quote(h,upgrade.key).consumes,[0]);
+});
+
+test('the next-key watch follows the rotation without exposing inactive gold camps or reordering the snapshot',()=>{
+  const g=game('sniper');
+  g.camps=[
+    {kind:'gold',alive:0,respawn:1,x:53,z:32},
+    {kind:'key',alive:1,respawn:0,x:22,z:16},
+    {kind:'key',alive:0,respawn:94,x:58,z:16},
+    {kind:'key',alive:0,respawn:15,x:22,z:48},
+  ];
+  const before=JSON.stringify(g);
+  assert.equal(corner(nextCamp(g)),'SW');
+  assert.equal(JSON.stringify(g),before);
+  g.camps[3].alive=3;
+  assert.equal(corner(nextCamp(g)),'NE');
+  g.bank=[3,3];
+  assert.equal(nextCamp(g),null);
 });
 
 test('a first movement prompt disappears on an order and never comes back on an updated snapshot',()=>{
