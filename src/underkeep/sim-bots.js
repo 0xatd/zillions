@@ -1,3 +1,4 @@
+import { freeKeys } from './sim-objectives.js';
 import { HEROES, canBuy, item } from './heroes.js';
 import { actor, clear, closest, direction, dist, visible } from './sim-field.js';
 
@@ -127,7 +128,8 @@ function route(g,h,ally,foes) {
   if (h.treasure || (h.keys && !g.vault.defeated)) return {to:home,rush:true};
   if (carrier) return {to:carrier,escort:carrier.side===h.side};
   if (treasure) return {to:treasure,rush:true};
-  const key=g.bank[h.side]<3 && closest(g.drops,h,d=>d.kind==='key');
+  if (ally.keys && !freeKeys(g,h) && !g.vault.open) return {to:ally,escort:true};
+  const key=freeKeys(g,h)>0 && closest(g.drops,h,d=>d.kind==='key');
   if (key && dist(h,key)<6) return {to:key,rush:true};
   if (h.hp<h.maxHp*.34) h.retreat=true;
   if (h.hp>=h.maxHp*.9) h.retreat=false;

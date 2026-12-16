@@ -102,6 +102,12 @@ function end(g,winner,reason) {
   emit(g,'end',g.vault,{side:winner,text:reason});
 }
 
+// The fourth camp can open while a team is carrying its third key.
+// Collection, bot routing and the on-screen objective use the same limit.
+export function freeKeys(g,h) {
+  return Math.max(0,3-g.bank[h.side]-h.keys-g.heroes[h.seat^1].keys);
+}
+
 function collect(g) {
   // Contact, never a last-hit award. Either team can pick up spilled keys
   // before the killer does. Break exact distance ties by rotating priority.
@@ -111,18 +117,20 @@ function collect(g) {
     if (d.kind==='key' && Math.min(...g.bank)===3) return false;
     if (g.time+1e-6<d.ready) return true;
     const h=closest(order,d,u=>u.hp>0 && clear(g,u,d) &&
-      (d.kind==='treasure' || g.bank[u.side]+u.keys+g.heroes[u.seat^1].keys<3),1.9);
+      (d.kind==='treasure' || freeKeys(g,u)>0),1.9);
     if (!h) return true;
+    const count=d.kind==='key'?Math.min(freeKeys(g,h),d.count):d.count;
     if (d.kind==='key') {
-      h.keys+=d.count;
+      h.keys+=count;
+      d.count-=count;
     } else {
       h.treasure=true;
       h.hidden=false;
       g.vault.carrier=h.id;
     }
-    const what=d.kind==='treasure' ? 'the treasure' : d.count===1 ? 'a key' : d.count+' keys';
-    emit(g,'pickup',h,{kind:d.kind,count:d.count,text:h.name+' took '+what});
-    return false;
+    const what=d.kind==='treasure' ? 'the treasure' : count===1 ? 'a key' : count+' keys';
+    emit(g,'pickup',h,{kind:d.kind,count,text:h.name+' took '+what});
+    return d.kind==='key' && d.count>0;
   });
   for (const h of g.heroes) {
     if (!h.hp) continue;
@@ -188,6 +196,7 @@ export function objective(g,seat) {
   if (g.units.some(u=>u.kind==='boss' && u.wake)) return show(g.vault,'Dodge the seals','Two Hex Keepers are about to emerge.');
   if (g.vault.open) return show(g.vault,'Defeat the Warden',bank>=3 ?
     'Your keys give +25% damage to the Warden.' : 'Both teams can take the treasure.');
+  if (!freeKeys(g,h)) return show(ally,'Protect '+ally.name,'Escort the final key to your refuge.');
   const loose=closest(g.drops,h,d=>d.kind==='key');
   if (loose) return show(loose,'Take the fallen key','Walk over it, then bring it home.');
   const rival=closest(g.heroes,h,u=>u.side!==h.side && u.keys && !u.hidden,22);

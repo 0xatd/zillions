@@ -172,7 +172,7 @@ export function report(s,r,data,saved) {
       <p>+${r.score} mastery &nbsp; · &nbsp; ${saved?rank.remaining?rank.remaining+' to next title':'Top title earned':'Storage unavailable'}</p></div>
     </div>
     <table><thead><tr><th>Hero</th><th>K / D / A</th><th>Monsters</th><th>Gold</th><th>Keys</th></tr></thead>
-    <tbody>${g.heroes.map((u,i)=>`${i%2?'':'<tr class="team-'+u.side+'"><th colspan="5">'+sides[u.side]+' · '+g.bank[u.side]+' keys banked</th></tr>'}
+    <tbody>${g.heroes.map((u,i)=>`${i%2?'':'<tr class="team-'+u.side+'"><th colspan="5">'+sides[u.side]+' · '+g.bank[u.side]+(g.bank[u.side]===1?' key':' keys')+' banked</th></tr>'}
       <tr class="${i===s.seat?'my-score':''}"><td>${HEROES[u.key].name} ${i===s.seat?'· You':g.bots[i]?'· Bot':''}</td>
       <td>${u.kills} / ${u.deaths} / ${u.assists}</td><td>${u.monsters}</td><td>${u.goldEarned}</td><td>${u.banked}</td></tr>`).join('')}</tbody></table>
     <div class="actions">${button('again',main,'gold')}${s.role==='host'?button('lobby','Change lineup'):''}

@@ -107,6 +107,25 @@ test('an entire pack must fall, then either side can take its key, steal it on d
   assert.ok(h.hp>0 && h.respawn===0);
 });
 
+test('a team carrying its last key protects the runner and leaves surplus keys for rivals',()=>{
+  const g=match();
+  const [h,ally,rival]=g.heroes;
+  Object.assign(h,{x:34,z:32});
+  Object.assign(ally,{x:37,z:32});
+  g.bank[0]=2;
+  g.drops.push({kind:'key',x:34,z:32,count:2,ready:0});
+  step(g);
+  assert.equal(h.keys,1);
+  assert.equal(g.drops[0].count,1);
+  assert.equal(objective(g,1).title,'Protect '+h.name);
+  assert.equal(objective(g,1).x,h.x);
+  Object.assign(h,{x:23,z:32});
+  Object.assign(rival,{x:34,z:32});
+  step(g);
+  assert.equal(rival.keys,1);
+  assert.equal(g.drops.length,0);
+});
+
 test('key rotation warns before emergence and does not wait for a previous camp to be collected',()=>{
   for (const seed of [0,1,2,3]) {
     const g=match(seed);
