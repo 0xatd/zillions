@@ -168,6 +168,21 @@ test('contact shadows and warnings share one batch under the hero, without leaki
   assert.equal(mesh.count,0);
 });
 
+test('all three bridge decks sit under selection rings and above the riverbed',async()=>{
+  const { Raycaster, Vector3 }=await import('three');
+  const { seasonFor }=await import('../src/crown/scene-ground.js');
+  const { riverbanks }=await import('../src/crown/scene-water.js');
+  const mission={kind:'hold',id:1,biome:'city'};
+  const world=new Scene(), lanes=[24,40,56];
+  riverbanks(world,{mission,lanes,structures:[]},seasonFor(mission));
+  world.updateMatrixWorld(true);
+  for(const x of lanes) {
+    const ray=new Raycaster(new Vector3(x,5,16.3),new Vector3(0,-1,0));
+    const [deck]=ray.intersectObject(world.getObjectByName('river-crossings'));
+    assert.ok(deck && deck.point.y>-.025 && deck.point.y<.014,'deck surface at '+x+' is '+deck?.point.y);
+  }
+});
+
 test('thirty chapter palettes build their river, sites, cargo and standards without touching the battle',async()=>{
   const {seasonFor}=await import('../src/crown/scene-ground.js');
   const {riverbanks}=await import('../src/crown/scene-water.js');

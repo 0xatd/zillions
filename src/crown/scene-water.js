@@ -104,7 +104,8 @@ function crossing(a,x,z,w,broken) {
     const offset=(j+.5)/planks-.5;
     const gap=broken && j%5===1;
     const wood=shade(0xae5e37,.871+.204*Math.sin(5.1*j+x));
-    a.block(wood,x+(gap?.232:0),-.13,z+w*offset,DECK_WIDTH+.18-(gap?.624:0),.252,w/planks-.021,0,.063);
+    // Block heights start at the base. Leave the deck below the ground marks.
+    a.block(wood,x+(gap?.232:0),-.263,z+w*offset,DECK_WIDTH+.18-(gap?.624:0),.252,w/planks-.021,0,.063);
   }
   for(const s of [-1,1]) {
     a.block(ink,x+s*2.306,-.371,z,.356,.412,w);
