@@ -1,3 +1,5 @@
+import { choices, works, titles, night, season, eyeNames } from './settlement.js';
+import { tide, islandFilms } from './film-tide.js';
 import { campaignPosition, campaignStops, chapterName } from './chapters.js';
 import { scenes, watch } from './film.js';
 import { screenplay } from './film-script.js';
@@ -5,7 +7,7 @@ import { loadPaint } from './paint.js';
 import { doorKnock } from './command-audio.js';
 import { script, companions, paths, frame } from './chronicle.js';
 import { ITEMS, KEY_GIFTS, POWERS } from './sim-gear.js';
-import { emblem, equipment } from './command-art.js';
+import { emblem, equipment, portrait } from './command-art.js';
 import { library, newRun, activeRoom, stage, proceed, offers, difficulties, missionSetup, record } from './journey.js';
 
 const root=document.getElementById('chronicle');
@@ -14,7 +16,7 @@ const shelf=library(()=>window.localStorage);
 const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
 let slot=shelf.active();
 let journey=shelf.load(slot) || newRun(seed());
-let fighting=false;
+let fighting=false,job;
 
 const num=n=>String(n).padStart(2,'0');
 const clock=s=>Math.floor(s/60)+':'+num(s%60);
@@ -52,6 +54,7 @@ function levelPicker() {
     `<option${level===journey.level?' selected':''}>${level}</option>`).join('')}</select></label>`;
 }
 function routeButton() {
+  if(journey.camp)return btn('map','Campaign map · Night '+(night(journey)+1),'route-button');
   const {index,cleared}=campaignPosition(journey);
   const dots=paths.map((_,i)=>`<i class="${i<cleared?'done':i===index?'now':''}"></i>`).join('');
   return `<button type="button" class="route-button" data-do="map">Campaign map
@@ -62,24 +65,28 @@ function routeButton() {
 function campaignMap() {
   const {index,cleared,title,phase}=campaignPosition(journey);
   const stops=campaignStops(journey);
-  const room=phase==='end'?'dawn':stops[index].room || journey.route[index-1];
-  const labels={path:'Choose your passage',power:'Choose your gift',result:'Read the aftermath',end:'Return to the ending'};
+  const room=journey.camp?'coast':phase==='end'?'dawn':stops[index].room || journey.route[index-1];
+  const labels={path:'Choose your passage',power:'Choose your gift',result:'Read the aftermath',end:'Make landfall',camp:'Return to camp'};
   const steps=stops.map((stop,i)=>{
-    const state=stop.current?'current':stop.cleared?'past':'ahead';
-    return `<li class="${state}"${stop.current?' aria-current="step"':''}>
+    const state=stop.current&&!journey.camp?'current':stop.cleared?'past':'ahead';
+    return `<li class="${state}"${stop.current&&!journey.camp?' aria-current="step"':''}>
       ${stop.chapter<0?'':`<small>${chapterName(stop.chapter)}</small>`}
       <div><span>${stop.cleared?'✓':num(i+1)}</span>
       <div><strong>${stop.name}</strong>
         <p>${stop.cleared?`Cleared · ${clock(journey.records[i].time)}`:stop.goal}</p>
       </div>${stop.cleared?btn('film-'+stop.room,'▶ Scenes','film-link'):''}</div></li>`;
   }).join('');
+  const coast=journey.camp?`<li class="current" aria-current="step"><small>Orosythos · ${night(journey)} nights survived</small>
+    <div><span>IV</span><div><strong>${title}</strong>
+    <p>${journey.camp.houses.map(k=>works[k][0]).join(' · ')||'Build the first shelter.'}</p></div>
+    ${btn('coast','▶ Scenes','film-link')}</div></li>`:'';
   page('itinerary',`<div class="art">
     <small>The Last Door &nbsp; / &nbsp; ${cleared} of ${paths.length} missions complete</small>
     <h1>${title}</h1>
-    ${panel(room,phase==='result'?2:0)}
+    ${panel(room,journey.camp?season(journey):phase==='result'?2:0)}
     <div class="actions">${next('home',labels[phase] || 'Back to briefing')}
       ${cleared?btn('story','▶ Story so far','minor'):''}</div>
-  </div><ol aria-label="Campaign missions">${steps}</ol>`);
+  </div><ol aria-label="Campaign missions">${steps}${coast}</ol>`);
 }
 
 function cover() {
@@ -125,7 +132,7 @@ function brief() {
 }
 function pack() {
   const items=journey.carry?.items;
-  if (!items?.length) return '<p class="aside">Gear and unused supplies stay with you until you escape.</p>';
+  if (!items?.length) return '<p class="aside">Gear and unused supplies stay with you through landfall.</p>';
   return `<div class="satchel"><small>Fen’s pack</small>${items.map(key=>{
     const item=ITEMS.find(i=>i.key===key);
     return `<span role="img" aria-label="${item.name}" title="${item.name} · ${item.detail}">${equipment(key)}</span>`;
@@ -180,6 +187,7 @@ function aftermath() {
     </div>`);
 }
 function defeat(g) {
+  if(g.coast)return campLoss(g);
   const key=activeRoom(journey),m=script[key];
   page('results',`<div class="art">${panel(key,1)}</div>
     <div class="text"><small>${m.title} &nbsp; / &nbsp; Defeat</small>
@@ -217,15 +225,58 @@ function end() {
   page('end',`<div class="art">${panel('dawn',2)}
       <div class="caption">${quote(m.speaker,m.line)}</div></div>
     <div class="text">
-      <small>Campaign complete &nbsp; / &nbsp; Escaped in ${clock(sum)}</small>
+      <small>Highmere &nbsp; / &nbsp; Escaped in ${clock(sum)}</small>
       <h1>${m.title}</h1>
       <p class="lead">${m.shots[0]}</p><p>${m.shots[1]}</p><p>${m.shots[2]}</p>
       <p>${c.last}</p>
-      <div>${btn('replay','▶ Watch the ending','film-link')}</div>
-      <div class="actions">${next('again','New escape')}${btn('retell','Replay from the siege','minor')}</div>
+      <div class="actions">${next('land','Settle the coast')}${btn('replay','▶ Replay the wreck','film-link')}</div>
+      <div class="actions">${btn('again','New escape','minor')}${btn('retell','Replay from the siege','minor')}</div>
       <p class="aside">New escape starts in the cells with a different companion. Either choice starts a fresh run in this save.</p>
     </div>`);
 }
+
+function camp() {
+  const day=season(journey),completed=night(journey);
+  const {houses}=journey.camp;
+  const towns=houses.map(key=>works[key][0]).join(' · ');
+  const report=[
+    'The Magpie is in pieces. Turn her timbers into a home for the survivors before the rains come.',
+    'A thread of green circles Fen’s pupils. Last night a woman knocked beneath the fire. She wanted her house back.',
+    'Fen can see through the walls of Eyne. Tonight a wyvern follows the lights down to the coast.',
+    'The eighth hearth still burns. Fen’s eyes light the path home. From inside the stone, his own voice begs to be let out.',
+  ][day];
+  const jobs=choices[day].map(key=>{
+    const [name,detail]=works[key];
+    return `<button class="decision" type="button" data-do="build-${key}">
+      <span><strong>${name}</strong><span>${detail}</span></span><i>›</i></button>`;
+  }).join('');
+  page('camp',`<div class="art">${panel('coast',day)}
+    <div class="caption"><div class="camp-identity">${portrait('sniper',day)}<small>Fen &nbsp; / &nbsp; ${eyeNames[day]}</small></div>
+      <p>${report}</p>${btn('tide','▶ '+tide(journey,day).title,'film-link')}</div>
+    </div><div class="text">
+    <small>Orosythos &nbsp; / &nbsp; Night ${completed+1}${day<3?' of 3':' · Survival'}</small>
+    <h1>${titles[day]}</h1>
+    <p class="lead">Gather ${day?3:2} bundles of timber. Build at the fire and hold off three waves.</p>
+    <p class="tip">${houses.includes('well')?'The cistern keeps your water clean.':'The blue spring refills water.'} The black frog repairs camp but calls the Brineborn.</p>
+    <div class="plan"><small>${day===3?'Choose tonight’s work':'Choose a building'} &nbsp; / &nbsp; Start night</small>${jobs}</div>
+    <div class="camp-foot">${levelPicker()}${btn('map','Camp record','film-link')}</div>
+    <p class="aside">${towns?'Built · '+towns:'Your buildings and gear carry forward at dawn.'}</p>
+    ${pack()}</div>`);
+}
+
+function campLoss(g) {
+  const reason=g.fallen?'Dodge the red circles and use the spring east of camp to recover.':
+    !g.coast.built?'Collect the marked timber and stand by the fire to finish building. The rain damages an unfinished camp.':
+    g.coast.water<=0?'Dry camp takes extra damage. Get clean water from the blue spring east of the fire.':
+    'Keep enemies outside the camp ring. Stand before the black frog in the north for two seconds to repair the camp.';
+  page('results',`<div class="art">${panel('coast',season(journey))}</div>
+    <div class="text"><small>Orosythos &nbsp; / &nbsp; Night ${g.mission.night}</small>
+      <h1>${g.reason}</h1><p class="lead">${reason}</p>
+      <p>Your last dawn is safe. Try the same plan or choose another.</p>
+      <div class="actions">${next('retry','Retry night')}${levelPicker()}</div>
+      <p class="aside">${btn('home','Change plans')}</p></div>`);
+}
+
 
 function saves() {
   const rows=[1,2,3].map(n=>{
@@ -234,7 +285,7 @@ function saves() {
     const known=j?.records.length && !(j.after && j.records.length===1);
     const partner=known ? companions[j.companion].name+' · ' : '';
     return `<button type="button" class="${n===slot?'here':''}" data-do="slot-${n}"><em>${num(n)}</em>
-      <span>${label}<small>${j?.records.length?partner+j.records.length+'/'+paths.length+' missions cleared':'Start at the siege'}</small></span>
+      <span>${label}<small>${j?.records.length?partner+(j.camp?night(j)+' nights survived':j.records.length+'/'+paths.length+' missions cleared'):'Start at the siege'}</small></span>
       <b>${n===slot?'Active':'Open ›'}</b></button>`;
   });
   page('saves',`<div class="text"><small>The Last Door</small><h1>Story saves</h1>
@@ -242,17 +293,17 @@ function saves() {
     <div class="rows">${rows.join('')}</div>${btn('home','Back to story','minor')}</div>`);
 }
 function home() {
-  const render={cover,brief,power:upgrade,path:fork,result:aftermath,end};
+  const render={camp,cover,brief,power:upgrade,path:fork,result:aftermath,end};
   render[stage(journey)]();
 }
 
 async function battle() {
-  const setup=missionSetup(journey);
+  const setup=missionSetup(journey,job);
   if (fighting) return;
   if (!setup) return home();
   fighting=true;
   root.className='travel';
-  root.innerHTML=`<div class="load" role="status">${panel(setup[0].room,0)}
+  root.innerHTML=`<div class="load" role="status">${panel(setup[0].room,season(journey))}
     <div><small>Gathering your company</small>${setup[0].title}</div></div>`;
   let scene,hud,raf;
   function clear() {
@@ -301,6 +352,8 @@ async function battle() {
           if (finish!==null && now>=finish) {
             clear();
             if (g.outcome!=='won')defeat(g);
+            else if(g.coast && night(journey)===g.mission.night && g.mission.night<=3)
+              watch(journey,[tide(journey,g.mission.night)],home);
             else if (journey.after && activeRoom(journey)===g.mission.room)
               watch(journey,[screenplay(g.mission.room,true,journey)],home);
             else home();
@@ -339,12 +392,22 @@ root.addEventListener('click',e=>{
         journey=shelf.load(slot) || newRun(seed());
       }
       home();break;
-    case 'start':watch(journey,[screenplay(activeRoom(journey),false,journey)],battle);break;
+    case 'land':
+      journey=shelf.save(slot,proceed(journey,'land'));
+      if(journey.camp && !night(journey))watch(journey,[tide(journey,0)],home);
+      else home();
+      break;
+    case 'build':job=arg;battle();break;
+    case 'tide':watch(journey,[tide(journey,season(journey))]);break;
+    case 'coast':watch(journey,islandFilms(journey));break;
+    case 'start':if(journey.camp){battle();break;}watch(journey,[screenplay(activeRoom(journey),false,journey)],battle);break;
     case 'retry':battle();break;
     case 'story':{
       const keys=journey.route.slice(0,depth());
-      if(stage(journey)==='end')keys.push('dawn');
-      watch(journey,scenes(journey,keys));break;
+      if(stage(journey)==='end'||journey.camp)keys.push('dawn');
+      const playlist=scenes(journey,keys);
+      if(journey.camp)playlist.push(...islandFilms(journey));
+      watch(journey,playlist);break;
     }
     case 'film':watch(journey,scenes(journey,[arg]));break;
     case 'replay':watch(journey,[screenplay(stage(journey)==='end'?'dawn':activeRoom(journey),true,journey)]);break;

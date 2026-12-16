@@ -83,14 +83,14 @@ export function drift(world,tick,color,rain=false) {
   });
 }
 
-export function actor(world,role,x,z,yaw,dungeon=true) {
+export function actor(world,role,x,z,yaw,dungeon=true,eyes=0) {
   const aim={look:0,bow:0,reach:0};
   function direct(r) {
     r.head.rotation.y+=aim.look;
     r.head.rotation.x+=aim.bow;
     guide(r.right.hand,aim.reach,-.31,1.72,.83,-1.12,.18,.4);
   }
-  const player=role==='sniper'?fen(dungeon,direct):
+  const player=role==='sniper'?fen(dungeon,direct,eyes):
     role==='gaoler'?rival({kind:'boss'},{kind:'delve'}):
     typeof role==='function'?role():protagonist({key:role},{kind:'delve'});
   const node=put(world,player.node,x,0,z,1,yaw);

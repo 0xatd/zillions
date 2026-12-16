@@ -1,3 +1,4 @@
+import { landing, foragers, coastTick } from './sim-coast.js';
 import { inStrike, jailerGoal } from './sim-jailers.js';
 import { makeRNG } from '../utils.js';
 import { build, dist, settle, summonPoint, visible, walk } from './sim-field.js';
@@ -67,12 +68,12 @@ function trap(g,x,z,period) {
 }
 
 export function dungeon(g,options) {
-  g.room=Object.hasOwn(BLOCKS,g.mission.room) ? g.mission.room : 'cells';
+  g.room=g.mission.room==='coast'?'coast':Object.hasOwn(BLOCKS,g.mission.room) ? g.mission.room : 'cells';
   const bridge=g.room==='bridge';
   const margin=bridge ? 26 : 10;
   g.lanes=[20,40,60];
   g.wallZ=0;
-  g.brush=MIST[g.room].map(([x,z,r])=>({x,z,r}));
+  g.brush=(MIST[g.room] || []).map(([x,z,r])=>({x,z,r}));
   g.exit={x:40,z:6,r:3,open:false};
   g.pickups=[];
   g.traps=[];
@@ -82,6 +83,7 @@ export function dungeon(g,options) {
   g.cap=g.defenders=1;
   g.waves=bridge ? 3 : 0;
   g.powers=[...new Set(options.powers || [])].filter(k=>POWERS.some(p=>p.key===k)).slice(0,4);
+  if(g.room==='coast')return landing(g);
   for (const x of [margin/2,80-margin/2]) build(g,'wall',2,x,32,margin,64,1);
   for (const z of [1.5,62.5]) build(g,'wall',2,40,z,80-2*margin,3,1);
   for (const box of BLOCKS[g.room]) build(g,'wall',2,...box,1);
@@ -152,6 +154,10 @@ export function enter(g,options) {
   Object.assign(c,ALLIES[key],{key,cd:0,respawn:0,speed:7.6});
   c.hp=c.maxHp=c.hp+45*g.mission.pattern;
   c.damage+=5*g.mission.pattern;
+  if(g.coast) {
+    foragers(g);
+    return delveTick(g,0);
+  }
   const rand=makeRNG(g.rng);
   g.total={cells:2,kiln:3,crypt:2,sluice:3,choir:3,bridge:3,warden:1}[g.room];
   if (g.room==='cells') {
@@ -535,6 +541,7 @@ export function delveTick(g,dt) {
   collect(g);
   g.defenders=Number(g.companion.hp>0);
   Object.assign(g.stats,{gold:h.earned,kills:h.kills,deaths:h.deaths,assists:h.assists});
+  if(g.coast)return coastTick(g,dt,finish);
   if (g.fallen) return finish(g,'lost','Fen fell before reaching the door.');
   for (const vent of g.traps) {
     if (vent.next>g.time) continue;

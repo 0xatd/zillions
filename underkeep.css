@@ -63,6 +63,7 @@ body {background:#080c24;color:#fff4d9;font:600 18px/1.25 var(--ui)}
 .selection,.options,.room {display:flex;flex-direction:column;text-shadow:0 2px 6px #090624}
 #keep .roster {display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(8px,.83vw,17px);margin:2.6vh 0}
 .face {display:inline-block;flex:none;aspect-ratio:1;background:#14275e url(assets/crown/faces.webp) 0 0/200% 200%}
+.f-sniper {background-image:url(assets/crown/fen-eyes.webp);background-size:400% 100%}
 .f-turtle {background-position:100% 0}
 .f-danny {background-position:0 100%}
 .f-vesper {background-position:100% 100%}

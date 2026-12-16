@@ -554,6 +554,9 @@ export function troopTick(g,u,dt) {
   const taunt=u.tauntBy===g.companion?.id && g.companion ? g.companion : g.hero;
   let target = u.taunted>g.time && taunt.hp ? taunt : nearest(g,u,Math.max(leash,u.range));
   if (!target && g.room && g.hero.hp && !g.hero.hidden && (u.pursue || u.hitAt+5>g.time)) target=g.hero;
+  // Brineborn have longer reach than some companions. Outside camp they
+  // must close on the fire instead of kiting a melee ally out at sea.
+  if(g.coast && !u.guard && target===g.companion && dist(u,u.sentry)>10)target=null;
   // A melee fighter behind an intact enemy gate must first bring it
   // down. Do not chase a reachable-looking target through solid walls.
   const outside = (hold && u.side && u.z<g.wallZ) || (siege && !u.side && u.z>g.wallZ);

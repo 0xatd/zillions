@@ -45,7 +45,7 @@ test('the title, chapter map and actual mission agree before and after every doo
         j=proceed(j,plan[i+1]);
       }
     }
-    assert.equal(campaignLabel(j)[1],'Campaign complete');
+    assert.equal(campaignLabel(j)[1],'Escape complete');
     assert.equal(campaignPosition(j).title,script.dawn.title);
     assert.ok(campaignStops(j).every(s=>s.cleared));
     assert.equal(campaignPosition(newRun(12,j)).index,1);

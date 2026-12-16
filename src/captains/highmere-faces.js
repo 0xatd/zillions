@@ -14,7 +14,7 @@ export function swoop(m,base,highlight,path,axis=[0,1,0]) {
 
 // The front of the skull has wide, angular planes for the temples and
 // chin. The features sit in front of it, under the swept brow.
-function face(rig,{eye,flare,brow,point=false,smile=false,elder=false}) {
+function face(rig,{eye,flare,brow,exposure=3,point=false,smile=false,elder=false}) {
   const {head}=rig;
   head.position.set(0,1.002,.093);
   head.scale.set(1.126,1.18,1.105);
@@ -47,9 +47,18 @@ function face(rig,{eye,flare,brow,point=false,smile=false,elder=false}) {
     const edge=(x,y,z)=>[s*x,y,z];
     cloth.facet(ink,[edge(-.105,-.033,.01),edge(.005,.067,.013),edge(.116,.064,-.023),
       edge(.048,-.011,.007),edge(-.048,-.036,.011)],edge(0,.016,.024));
-    light.facet(eye,[edge(-.081,-.019,.017),edge(-.009,.029,.031),edge(.075,.031,.006),
-      edge(.035,-.003,.019),edge(-.028,-.022,.027)],edge(-.019,.006,.037).concat(flare));
-    light.oval(flare,-s*.024,.001,.033,.019,.016,.009,6,3);
+    const hue=[0xefe0ca,0xffedc9,0xc1f78c,eye][exposure];
+    light.facet(hue,[edge(-.081,-.019,.017),edge(-.009,.029,.031),edge(.075,.031,.006),
+      edge(.035,-.003,.019),edge(-.028,-.022,.027)],edge(-.019,.006,.037).concat(exposure===3?flare:hue));
+    if(exposure===3) light.oval(flare,-s*.024,.001,.033,.019,.016,.009,6,3);
+    else {
+      const x=-s*.018;
+      light.oval(ink,x,.004,.038,.031,.025,.006,10,4);
+      light.oval([0x864323,0x8bcd39,0x4efe32][exposure],x,.004,.042,.026,.022,.005,10,4);
+      light.oval(exposure===1?0x854220:ink,x,.006,.046,.016,.018,.004,8,4);
+      if(exposure===1)light.oval(ink,x,.006,.049,.009,.011,.003,8,4);
+      light.oval(0xfff8d8,x-.01,.015,.05,.007,.006,.003,6,3);
+    }
     rig.before.push(({time,down,hurt,reduced})=>{
       const blink=reduced||down?0:Math.max(0,1-Math.abs((time+1.74)%4.33-.091)/.091);
       lid.scale.y=Math.max(.033,1-blink-.93*down-.56*hurt);
@@ -85,8 +94,8 @@ function forelock(m) {
     [.099,.196,.257,.035],[.067,.135,.283,.002]],[1,0,0]);
 }
 
-export function fenFace(rig) {
-  face(rig,{eye:0x66ff08,flare:0xf0ff32,brow:dark,point:true});
+export function fenFace(rig,exposure=0) {
+  face(rig,{exposure,eye:0x66ff08,flare:0xf0ff32,brow:dark,point:true});
   const {cloth:m}=rig.paint(rig.head);
   forelock(m);
   m.facet(dark,[[-.076,-.208,.261],[0,-.247,.27],[.079,-.197,.262],

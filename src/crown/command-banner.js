@@ -1,3 +1,4 @@
+import { cleanWater } from './settlement.js';
 import { portrait, sigil } from './command-art.js';
 import { label } from './command-input.js';
 
@@ -66,10 +67,21 @@ function roomStatus(g,q) {
   const c = g.companion;
   q('.rc-ally-face').innerHTML=portrait(c.key);
   write(q('.rc-ally-info strong'),c.name);
-  write(q('.rc-time span'),'Mission '+g.mission.id+'/6');
-  status.title='You can be rescued once in each room.';
+  write(q('.rc-time span'),g.coast?'Night '+g.mission.night:'Mission '+g.mission.id+'/6');
+  if(g.coast)status.parentElement.insertAdjacentHTML('beforeend',
+    '<div class="rc-shore rc-panel"><span></span><span></span><span></span></div>');
+  const meters=q('.rc-shore')?.children;
+  status.title='Your companion can rescue you once per attempt.';
   button.setAttribute('aria-label','Locate '+c.name);
   return tracking => {
+    if(g.coast) {
+      const c=g.coast;
+      write(meters[0],'Camp '+Math.ceil(c.hp)+'%');
+      write(meters[1],cleanWater(g)?'Water ✓':'Water '+Math.ceil(c.water)+'s');
+      write(meters[2],g.wave===g.waves?'Last wave':(c.storm?'Wave ':'Dusk ')+clock(g.nextWave-g.time));
+      meters[0].classList.toggle('critical',c.hp<45);
+      meters[1].classList.toggle('critical',c.water<16);
+    }
     const ally=g.companion;
     const down=ally.hp<=0;
     button.classList.toggle('rc-out',down);

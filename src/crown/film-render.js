@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { eyne } from './film-coast.js';
 import { seaSet } from './film-ship.js';
 import { city, disposeSet, frameSet } from './film-stage.js';
 import { prisonSet } from './film-prison.js';
@@ -23,7 +24,8 @@ export function projector(canvas) {
       world=new T.Scene();
       set=place;previous=film;
       const tick=[];
-      if(place==='gate')city(world,tick);
+      if(place==='coast')eyne(world,tick,film);
+      else if(place==='gate')city(world,tick);
       else if(film.key==='dawn'&&place!=='quay')seaSet(world,tick,place,j);
       else prisonSet(world,tick,film,j);
       show=frameSet(world,camera,tick);

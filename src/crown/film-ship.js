@@ -13,7 +13,7 @@ const cord=0x391937;
 
 // Broadside. The bow rises at +X. The heel of the mast is a separate
 // pivot so it can carry its canvas over the rail when the keel strikes.
-function hull(passengers=false) {
+export function hull(passengers=false) {
   const a=new Stonework();
   const rail=(rise,fat,c)=>Array.from({length:28},(_,i)=>{
     const t=i*TAU/28,u=Math.cos(t);
@@ -182,7 +182,7 @@ export function seaSet(world,tick,place,j) {
   voyage(world,tick,place==='storm');
 }
 
-function palms(a,x,z,h,v) {
+export function palms(a,x,z,h,v) {
   const top=x+v*h;
   a.tube(cord,[[x,-.21,z,.369],[x+.12*v*h,h*.43,z,.261],[top,h,z,.15]],7);
   for(let n=0;n<11;n++) {
