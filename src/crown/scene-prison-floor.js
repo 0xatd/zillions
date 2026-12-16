@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surface, glaze, wetStone } from './scene-env-paint.js';
 import { randomPaint } from './scene-ground.js';
 import { TAU } from '../captains/sculpt.js';
 
@@ -96,8 +97,8 @@ function rubble(c,rand,b) {
   }
 }
 
-export function prisonFloor(g,p,lights) {
-  const canvas=document.createElement('canvas'), scale=31;
+export function prisonFloor(g,p,lights,paint={}) {
+  const canvas=document.createElement('canvas'), scale=paint.floor ? 36:31;
   canvas.width=80*scale;canvas.height=64*scale;
   const c=canvas.getContext('2d',{alpha:false});
   c.scale(scale,scale);
@@ -108,7 +109,11 @@ export function prisonFloor(g,p,lights) {
     c.fillStyle=grad;c.fillRect(x-r,z-r,2*r,2*r);
   };
   const height=p.bridge?.636:1.031;
-  for(let row=0;row*height<64;row++) {
+  const slate=surface(c,paint.floor,p.bridge?7.9:8.8,p.bridge?1.5:2.8);
+  if(slate) {
+    glaze(c,p.tile,1);
+    glaze(c,slate,.88);
+  } else for(let row=0;row*height<64;row++) {
     let x=row%2?-.61:0;
     while(x<80) {
       const width=p.bridge?3.6:1.21+.53*rand();
@@ -133,6 +138,7 @@ export function prisonFloor(g,p,lights) {
     sigil(c,40,z,11.86,p.inlay,40);
     sigil(c,40,z,5.42,p.inlay,24);
   }
+  if(slate)glaze(c,slate,.24);
   for(let i=0;i<532;i++) {
     const x=rand()*80,z=rand()*64;
     wash(x,z,.75+rand()*4.13,i%3?'#0e101959':p.mist+'3a');
@@ -142,6 +148,11 @@ export function prisonFloor(g,p,lights) {
         c.fillRect(x+rand()*1.28,z+rand()*.684,.09+rand()*.54,.044);
       }
     }
+  }
+  const water=randomPaint(g.mission.id*6307);
+  const pools=g.room==='sluice'||g.room==='crypt'?356:143;
+  for(let i=0;i<pools;i++) {
+    wetStone(c,water,10+60*water(),4+56*water(),.42+1.94*water(),.25+1.31*water(),p.mist);
   }
   // Broken shafts of moonlight cast through the bars of the upper gallery.
   for(let z=12;z<60;z+=13) {
@@ -158,7 +169,7 @@ export function prisonFloor(g,p,lights) {
     }
     c.restore();
   }
-  for(let i=0;i<12700;i++) {
+  for(let i=0;i<(slate?3200:12700);i++) {
     const x=rand()*80,z=rand()*64;
     c.fillStyle=i%2?'#1010213b':'#f6dab224';
     c.fillRect(x,z,.041+.262*rand()**3,.04+rand()*.051);
@@ -206,6 +217,9 @@ export function prisonFloor(g,p,lights) {
   // Static reflected pools cover the full cell block. The corresponding
   // three-dimensional lights can move between nearby sconces cheaply.
   c.globalCompositeOperation='screen';
+  if(g.room==='cells'||g.room==='sluice') {
+    for(const z of [8,29,52])wash(40,z,8.3,'#29889b54');
+  }
   for(const s of lights) {
     const x=s.x,z=s.z;
     const glow=p.ghost?p.mist:'#ff6824';

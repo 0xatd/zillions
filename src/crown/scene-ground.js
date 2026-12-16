@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surface, glaze, avenue, wetStone } from './scene-env-paint.js';
 import { riverbanks } from './scene-water.js';
 import { Masonry } from '../briarford-stone.js';
 import { TAU, shade } from '../captains/sculpt.js';
@@ -105,15 +106,19 @@ function plaza(ctx, x, z, r) {
   ctx.restore();
 }
 
-function landscape(g,p,rand) {
+function landscape(g,p,rand,paint) {
   // Paint lanes at world scale once per mission. Fine scuffs and seams
   // mipmap with the paving, without coplanar meshes or texture requests.
   const canvas = document.createElement('canvas');
-  const scale = 26;
+  const scale = paint.moss||paint.road ? 34:26;
   canvas.width=80*scale;
   canvas.height=64*scale;
   const ctx = canvas.getContext('2d',{alpha:false});
   ctx.scale(scale,scale);
+  const moss=surface(ctx,paint.moss,12.8,17);
+  const cobble=surface(ctx,paint.road,13.5,-4);
+  const city=surface(ctx,paint.road,11.5,10);
+  const strokes=randomPaint(g.mission.id*28511);
   const wash = (x,z,r,c) => {
     const gradient = ctx.createRadialGradient(x,z,0,x,z,r);
     gradient.addColorStop(0,c);
@@ -123,6 +128,7 @@ function landscape(g,p,rand) {
   };
   ctx.fillStyle=p.turf;
   ctx.fillRect(0,0,80,64);
+  if(moss)glaze(ctx,moss,.91);
   for(let i=0;i<420;i++) {
     wash(rand()*80,rand()*64,.7+rand()*5.5,rand()<.5?'#221b387a':'#c2ab6638');
   }
@@ -134,6 +140,10 @@ function landscape(g,p,rand) {
     return Math.sin(z*.247+i*.61)*Math.sin(z*.11+i)*(hold||siege?1.2:2.54)*approach;
   };
   const road = (x,i) => {
+    if(cobble) {
+      avenue(ctx,cobble,x,z=>bend(z,i),strokes);
+      return;
+    }
     ctx.beginPath();
     for(let z=-1;z<=65;z+=.4)ctx.lineTo(x+bend(z,i),z);
     for(const [w,c] of [[6.6,'#30212716'],[6,'#321a2133'],[5.38,p.road+'44'],[4.82,p.road+'94'],[3.95,p.road+'a2']]) {
@@ -169,19 +179,23 @@ function landscape(g,p,rand) {
   }
   const square = (x,z,w,d) => {
     ctx.fillStyle=p.paving;ctx.fillRect(x,z,w,d);
-    paving(ctx,rand,x,z,w,d,.53);
+    if(city)glaze(ctx,city,.88,x,z,w,d);
+    else paving(ctx,rand,x,z,w,d,.53);
   };
   if (hold||siege) {
     square(0,hold?wall:0,80,hold?64-wall:wall);
     for (const lane of g.lanes) {
       const z=hold?wall-5:wall+5;
-      wash(lane,z,6,p.road+'fc');
+      wash(lane,z,6,p.road+(cobble?'68':'fc'));
+      ctx.save();
+      if(cobble)ctx.globalAlpha=.66;
       plaza(ctx,lane,z,3.05);
       ctx.fillStyle='#b6996e38';ctx.fillRect(lane-2.3,hold?wall:0,4.6,hold?64-wall:wall);
       for(const x of [lane-2.26,lane+2.16]) {
         ctx.fillStyle='#26182e70';ctx.fillRect(x-.15,hold?wall:0,.38,hold?64-wall:wall);
         ctx.fillStyle='#efc07387';ctx.fillRect(x,hold?wall:0,.095,hold?64-wall:wall);
       }
+      ctx.restore();
     }
     plaza(ctx,g.lanes[1],hold?wall+5.6:wall-5.6,4.1);
   } else {
@@ -211,14 +225,25 @@ function landscape(g,p,rand) {
       }
     }
   }
-  for (let i=0;i<25000;i++) {
+  if(city) {
+    for(let i=0;i<175;i++) {
+      wash(strokes()*80,strokes()*64,1+strokes()*5,i%3?'#0b2b354d':'#db9a492d');
+    }
+  }
+  for (let i=0;i<(city?4200:25000);i++) {
     const x=rand()*80, z=rand()*64;
     ctx.fillStyle=rand()>.51?'#2219282c':'#f0d58020';
     ctx.fillRect(x,z,.04+rand()**3*.42,.035+rand()**3*.2);
   }
   for (const bush of g.brush) wash(bush.x,bush.z,bush.r*1.39,'#142b26de');
   for (const s of g.structures) {
-    if (s.kind==='wall') {ctx.fillStyle='#262033a3';ctx.fillRect(s.x-s.w/2,s.z-1.18,s.w,2.36);}
+    if (s.kind==='wall') {
+      for(let j=0;j<8;j++) {
+        const pad=.26*j;
+        ctx.fillStyle='#13152921';
+        ctx.fillRect(s.x-s.w/2-.09,s.z-1.18-pad,s.w+.18,2.36+pad*2);
+      }
+    }
     else {
       wash(s.x,s.z,Math.max(s.w,s.d)*1.1,'#171421d9');
       if(s.kind==='house' || s.kind==='tower') {
@@ -252,7 +277,10 @@ function landscape(g,p,rand) {
     }
   }
   if(p.rain) {
-    for (let j=0;j<212;j++) {
+    for(let i=0;i<136;i++) {
+      wetStone(ctx,strokes,80*strokes(),64*strokes(),.5+1.64*strokes(),.27+1.19*strokes(),'#90b9cc');
+    }
+    for (let j=0;j<72;j++) {
       const x=rand()*80,z=rand()*64;
       for(let i=0;i<19;i++) {
         ctx.fillStyle = i%3?'#8fbcda22':'#28193550';
@@ -339,9 +367,9 @@ function borders(g,p,rand) {
   return a.mesh('crown-riverbank');
 }
 
-export function paintLand(world,g,p) {
+export function paintLand(world,g,p,paint={}) {
   const rand=randomPaint(g.mission.id*34797);
-  world.add(landscape(g,p,rand), borders(g,p,rand));
+  world.add(landscape(g,p,randomPaint(g.mission.id*2156),paint), borders(g,p,rand));
   const plants = new Masonry();
   for(const {x,z,r} of g.brush) reeds(plants,rand,x,z,r,p.leaf);
   // Scattered to the sides of the worn avenues.
