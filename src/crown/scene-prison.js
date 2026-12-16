@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Stonework, gold, brass, sun } from '../briarford-heraldry.js';
+import { captainSight } from './scene-env-sight.js';
 import { protectSight } from '../briarford-clearance.js';
 import { shade, TAU } from '../captains/sculpt.js';
 import { partition, portcullis, altar, threshold, cellCage } from './scene-prison-art.js';
@@ -177,7 +178,7 @@ export function prison(world,g,p,lights,paint={}) {
     portal(state.exit,time);
     const hero=state.hero;
     for(const {mesh} of buildings) {
-      mesh.userData.keepViewer.set(hero.x,1.071,hero.z,hero.hp>0?1:0);
+      captainSight(mesh,hero);
     }
     for(const object of buildings) {
       const {b,lock}=object;

@@ -2,6 +2,7 @@ import { lanternTower, vault } from './scene-env-masonry.js';
 import { riverGate } from './scene-env-keep.js';
 import { keep } from '../briarford-keep.js';
 import { post, landmark } from './scene-landmarks.js';
+import { captainSight } from './scene-env-sight.js';
 import { protectSight } from '../briarford-clearance.js';
 import { sides, TAU } from '../captains/sculpt.js';
 import { Stonework, facing, house, granite, stone } from '../briarford-heraldry.js';
@@ -128,7 +129,7 @@ export function updateRamparts(world, buildings, g, reduced) {
     // The wall and roofs open just around the captain when passing behind
     // them, so that a click beyond a gate keeps the whole run legible.
     const h=g.hero;
-    mesh.userData.keepViewer.set(h.x,1.08,h.z,h.hp>0?1:0);
+    captainSight(mesh,h);
     if(!object.ruin && b.hp<=0 && b.kind!=='post') {
       object.ruin=ruin(b);
       object.ruin.position.copy(mesh.position);

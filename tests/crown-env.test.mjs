@@ -33,9 +33,14 @@ test('the River Gate stays on its lot and all city meshes clear Fen at a crossin
     updateRamparts(world,buildings,g,false);
     for(const {mesh} of buildings) {
       const sight=mesh.userData.keepViewer;
-      assert.deepEqual([sight.x,sight.z,sight.w],[g.hero.x,z,1]);
+      assert.deepEqual([sight.x,sight.z],[g.hero.x,z]);
+      // The new cape needs about 1.7 units of the 1.24-unit base mask.
+      assert.ok(sight.w*1.24>=1.7&&sight.w*1.24<1.85);
     }
   }
+  g.hero.hp=0;
+  updateRamparts(world,buildings,g,false);
+  assert.ok(buildings.every(({mesh})=>mesh.userData.keepViewer.w===0));
   assert.deepEqual(g.structures,before);
   assert.equal(g.rng,rng);
 });
