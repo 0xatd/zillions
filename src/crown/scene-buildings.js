@@ -168,7 +168,7 @@ export function ramparts(world,g,p,lights) {
         mesh=gate(b,light);height=3.72;break;
       case 'house':
         mesh=landmark(b,light,p.lot||g.mission.biome,p);
-        height=5.46;
+        height=6.46;
         break;
       default:
         mesh=post(b,p.standard);height=3.62;
