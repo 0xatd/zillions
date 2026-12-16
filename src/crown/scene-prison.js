@@ -50,7 +50,7 @@ function treasure(kind) {
 
 function wallFacing(b,p) {
   let {x,z,w,d}=b;
-  const vertical=d>w;
+  const vertical=d>w&&!(p.room==='warden'&&d<=6);
   const outer=x-w/2<=0||x+w/2>=80||z-d/2<=0||z+d/2>=64;
   const angle=vertical?(x<40?Math.PI/2:-Math.PI/2):outer&&z>32?Math.PI:0;
   if(p.bridge&&outer&&vertical) {
@@ -65,7 +65,10 @@ function pieces(world,g,p,lights) {
   return [...g.structures,exit].map(b=>{
     const wall=b.kind==='wall';
     const cage=p.room==='cells'&&wall&&Math.max(b.w,b.d)<=4;
-    const frame=wall&&!cage ? wallFacing(b,p) : {angle:0,x:b.x,z:b.z};
+    // Each ritual's guard starts at the exact center of its circle.
+    // Set the bell or capstan on the far side of the same inlay.
+    const frame=wall&&!cage ? wallFacing(b,p)
+      : {angle:0,x:b.x,z:b.kind==='post'?b.z-b.r*.43:b.z};
     const {angle,x,z,width,depth,outer}=frame;
     const co=Math.cos(angle),si=Math.sin(angle);
     const add=(u,v,y,size)=>{

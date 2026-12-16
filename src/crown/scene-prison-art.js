@@ -136,11 +136,28 @@ function ribs(a,width,depth,height,p,rand) {
     width/count-.034,.063,depth-.023);
 }
 
+function bridgeEdge(a,width,p,light) {
+  a.block(p.dark,0,-.187,0,width,.404,.467);
+  const n=Math.ceil(width/5.391);
+  const span=(width-.531)/n;
+  for(let i=0;i<=n;i++) {
+    const x=(width-.531)*(i/n-.5);
+    const lit=i%3===1;
+    const h=lit?2.761:1.967;
+    pier(a,x,0,h,p,.293);
+    if(lit)sconce(a,x,.529,h-.414,p,light,1.151);
+    if(i<n)chain(a,x,1.654,.036,span,.874);
+  }
+  return {mesh:a.finish('bridge-chains'),height:3.669};
+}
+
 // Walls are authored in one local frame. The caller rotates the whole
 // module when a partition runs north to south instead of east to west.
 export function partition(b,width,depth,p,light,outer) {
   const a=new Stonework(), rand=randomPaint(b.id*719+3349);
-  const barred=(p.cells && !outer && depth<=3.6 && width>=3.51) || (p.bridge && width>=7)
+  if(p.bridge&&outer&&depth<1)return bridgeEdge(a,width,p,light);
+  const barred=(p.cells && !outer && depth<=3.6 && width>=3.51)
+    || (p.bridge && (outer||depth<=2) && width>=7)
     || (outer && b.z>60 && p.room==='cells');
   const h=outer?4.42:barred?2.49:2.15+Math.min(depth,3.7)*.33;
   const d=depth*.5;
@@ -167,7 +184,15 @@ export function partition(b,width,depth,p,light,outer) {
     }
   } else {
     ribs(a,width,depth,h,p,rand);
-    if(!outer)roof(a,width,depth,h,p,light);
+    if(!outer) {
+      roof(a,width,depth,h,p,light);
+      if(p.bridge&&depth>2) {
+        for(let j=0;j<7;j++) {
+          const x=(rand()-.5)*(width-1.81),z=(rand()-.5)*(depth-1.41);
+          a.rock(rand,x,h+.114,z,.617+rand()*.56,.461+rand()*1.171,.618,p.stone,steel);
+        }
+      }
+    }
   }
   const z=barred?0:d-.137;
   for(let i=0;i<=n;i++) {
@@ -227,23 +252,36 @@ export function portcullis(b,p,light) {
 
 export function altar(b,p,light) {
   const a=new Stonework();
-  a.drum(0,0,[[-.1,.906,p.dark],[.227,.909,p.stone],[.353,.78,brass],[.454,.715,iron]]);
+  a.drum(0,0,[[-.1,1.228,p.dark],[.187,1.245,p.stone],[.299,1.113,brass],
+    [.371,1.129,gold],[.429,1.046,iron]]);
   if(b.role==='bell') {
-    for(const x of [-.841,.841])a.drum(x,0,[[-.06,.17,iron],[2.676,.119,oak],[2.864,.158,brass]]);
-    a.block(gold,0,2.54,0,2.061,.171,.213);
-    bronzeBell(a,.931,1.41);
-  } else {
-    a.drum(0,0,[[.412,.141,iron],[2.3,.139,steel],[2.42,.216,gold]]);
-    const wheel=[];
-    for(let i=0;i<=24;i++) {
-      const u=Math.sin(TAU*i/24),v=Math.cos(TAU*i/24);
-      wheel.push([u*.841,1.396+.841*v,.194,.082]);
-      if(i%3===0)a.tube(brass,[[0,1.396,.194,.067],[u,1.396+v,.194,.046]]);
+    for(const s of sides) {
+      const x=1.172*s;
+      a.drum(x,-.33,[[.114,.233,iron],[.527,.264,brass],[.618,.232,gold],
+        [2.594,.138,oak],[2.77,.209,brass],[2.893,.201,gold]],6);
+      shard(a,x,2.861,-.33,.194,.606,p.accent,.173*s);
     }
-    a.tube(iron,wheel);
+    a.block(steel,0,2.564,-.31,2.814,.351,.324);
+    a.block(gold,0,2.767,-.31,2.819,.091,.362);
+    bronzeBell(a,.883,1.68,-.296,.773);
+  } else {
+    // A cathedral-sized capstan with eight tapered handles.
+    a.drum(0,-.28,[[.261,.284,iron],[.751,.257,brass],[1.657,.194,steel]],6);
+    const plane=(t,r,d)=>[r*Math.sin(t),1.591+r*Math.cos(t)*.783+.622*d,.182-r*Math.cos(t)*.622+.783*d];
+    const ring=(r,d,c)=>Array.from({length:16},(_,i)=>[...plane(i*TAU/16,r,d),c]);
+    a.patch(brass,[ring(.851,-.068,iron),ring(1.113,-.087,brass),ring(1.082,.123,gold),
+      ring(.903,.15,flash),ring(.842,.093,brass),ring(.852,-.068,iron)],{closed:true,flat:true});
+    for(let i=0;i<8;i++) {
+      const t=i*TAU/8;
+      const handle=(r,w,c)=>[...plane(t,r,.046),w,w,c];
+      a.tube(gold,[handle(.133,.139,brass),handle(.851,.087,gold),handle(1.122,.094,iron),
+        handle(1.281,.133,brass),handle(1.38,.107,flash)],6,{flat:true});
+    }
+    a.patch(gold,[ring(.279,-.133,iron),ring(.377,.178,gold),ring(.292,.264,flash),
+      ring(.211,.313,steel)],{caps:true,closed:true,flat:true});
   }
-  light(0,.02,2.89,.561);
-  return {mesh:a.finish('ritual-'+b.role),height:3};
+  light(0,-.212,3.019,.52);
+  return {mesh:a.finish('ritual-'+b.role),height:3.51};
 }
 
 export function threshold(p,light) {

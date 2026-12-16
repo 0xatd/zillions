@@ -1,18 +1,33 @@
 import { tenement } from './scene-env-houses.js';
 import { pennant } from '../briarford-pennant.js';
-import { shade, sides, TAU } from '../captains/sculpt.js';
+import { blend, shade, sides, TAU } from '../captains/sculpt.js';
 import { Stonework, facing, house, granite, stone, cut, iron, oak, brass, gold, sun } from '../briarford-heraldry.js';
 import { randomPaint } from './scene-ground.js';
+
+import { copper, gold as gilt, flash } from './scene-env-spires.js';
 
 const amber=shade(0xffbc59,2.2);
 const dark=0x3b3647;
 
-export function bronzeBell(a,y,size,z=0) {
-  const profile=[[0,.54,iron],[.058,.63,brass],[.117,.619,gold],[.159,.534,brass],
-    [.319,.467,brass],[.342,.474,gold],[.369,.462,brass],[.673,.387,brass],
-    [.692,.394,gold],[.724,.372,brass],[.764,.361,gold],[.86,.25,brass],[.92,.076,gold],[1.13,.05,iron]];
-  a.drum(0,z,profile.map(([h,r,c])=>[y+h*size,r*size,c]),12);
-  a.drum(0,z,[[y-.176*size,.071*size,iron],[y-.096*size,.096*size,brass],[y,.043*size,gold]]);
+export function bronzeBell(a,y,size,z=0,angle=0) {
+  const ca=Math.cos(angle),sa=Math.sin(angle);
+  const tilt=(x,h,v,c)=>[x*size,y+(1+(h-1)*ca+v*sa)*size,z+(v*ca-(h-1)*sa)*size,c];
+  const rim=(h,r,c)=>Array.from({length:10},(_,j)=>{
+    const t=TAU*j/10;
+    const highlight=Math.max(0,Math.cos(t+.742))**12;
+    const side=shade(c,.531+.791*Math.cos(t+.37)**2);
+    return tilt(Math.sin(t)*r,h,Math.cos(t)*r,blend(side,flash,.429*highlight));
+  });
+  a.patch(gold,[
+    rim(.061,.169,iron),rim(-.012,.51,0x602242),rim(.001,.669,gilt),
+    rim(.085,.641,flash),rim(.116,.573,copper),rim(.235,.51,gilt),
+    rim(.297,.517,flash),rim(.329,.473,copper),rim(.695,.343,0xff9226),
+    rim(.717,.413,copper),rim(.778,.406,flash),rim(.858,.312,gilt),rim(.941,.142,copper),
+  ],{closed:true,caps:true,flat:true});
+  const at=(h,w)=>[...tilt(0,h,0).slice(0,3),size*w];
+  a.tube(iron,[at(.861,.114),at(1.106,.052)],6);
+  a.tube(copper,[at(.087,.065),at(-.163,.06)],6);
+  a.oval(gilt,...at(-.177,.104),.119*size,.103*size,7,4);
 }
 
 // The old city's bells recur on the standards, ruined arcades and the
