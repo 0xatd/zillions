@@ -1040,7 +1040,7 @@ export class UI {
     const account=this.root.querySelector('#account-card');
     if (this.nav.current().name==='title' && !account?.classList.contains('hidden')) return this.root.querySelector('#account-close').click();
     if (this.nav.modal) this.nav.closeModal();
-    else if (this.nav.current().params.inviteFrom && this._shareLive && !this._localHostSetup && this.cb.onShareLeave) {
+    else if (['share','setup'].includes(this.nav.current().name) && this._shareLive && !this._localHostSetup && this.cb.onShareLeave) {
       if (this.root.querySelector('dialog[open]')) return;
       if (this.root.querySelector('#room-confirm:not(.hidden)')) return this.root.querySelector('#room-confirm-cancel').click();
       return this.cb.onShareLeave();

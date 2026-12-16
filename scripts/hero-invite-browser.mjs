@@ -38,6 +38,8 @@ const ready = page => page.waitForSelector('#share-ready[aria-pressed=false]:ena
 async function select(page, key, touch) {
   const press = selector => touch ? page.tap(selector) : page.click(selector);
   if (!await page.locator('#room-explore').isVisible()) await press('#match-options summary');
+  for (const id of ['#levelrow','#cultureseg']) assert.ok(await page.isHidden(id), id);
+  assert.doesNotMatch(await page.innerText('#match-options-summary'),/European/);
   await press('#room-explore');
   await page.waitForSelector('#hero-hall[open] canvas');
   assert.ok(!await page.isVisible('#hall-practice'));
@@ -70,6 +72,25 @@ try {
     assert.ok(await host.isVisible('#a-friends.is-focus:focus'));
     await released();
   }
+  // A reload loses the transient button, but Back must still tear down
+  // the room. Use a real rejoin and a guest invite with no live host.
+  for (const escape of [false,true]) {
+    await host.click('#a-friends');
+    await host.waitForSelector('#share-url');
+    await host.reload({waitUntil:'domcontentloaded'});
+    await host.waitForSelector('#share-url');
+    await host.evaluate(()=>{__app.profile.quickSetupDone=true;});
+    if (escape) await host.keyboard.press('Escape');
+    else await host.click('#s-back');
+    assert.ok(await host.isVisible('#a-join:focus'));
+    await released();
+  }
+  await guest.goto(server.url+'/?coop=abcde23456&custom=1',{waitUntil:'domcontentloaded'});
+  await guest.waitForSelector('#share-back');
+  await guest.evaluate(()=>{__app.profile.quickSetupDone=true;});
+  await guest.keyboard.press('Escape');
+  await guest.waitForSelector('#a-join:focus');
+  assert.ok(await guest.evaluate(()=>!__app.ui._shareLive && !location.search.includes('coop=')));
   await host.click('#a-play');
   for (const escape of [true, false]) {
     await host.click('#cu-invite');

@@ -9,7 +9,8 @@ const out=process.env.QA_OUTPUT;
 if (out) await mkdir(out,{recursive:true});
 const server=await startReviewServer();
 const br=await chromium.launch({executablePath:process.env.CHROME_PATH,
-  args:['--no-sandbox','--ignore-gpu-blocklist','--use-angle=gl']});
+  args:process.env.CI ? ['--use-angle=swiftshader','--enable-unsafe-swiftshader']
+    : ['--no-sandbox','--ignore-gpu-blocklist','--use-angle=gl']});
 try {
   const p=await br.newPage({viewport:{width:1366,height:768},reducedMotion:'reduce'});
   p.setDefaultTimeout(75000);

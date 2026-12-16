@@ -48,6 +48,8 @@ jobs:
         env:
           CROWN_STYLE_OUT: artifacts/crown-style-review.png
         run: node scripts/crown-style-review.mjs
+      - name: Play the first mission and verify campaign and battle navigation
+        run: node scripts/desktop-paths-browser.mjs
       - name: Save the desktop art comparison
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
