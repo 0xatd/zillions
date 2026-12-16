@@ -1,4 +1,5 @@
 import { lanternTower, vault } from './scene-env-masonry.js';
+import { riverGate } from './scene-env-keep.js';
 import { keep } from '../briarford-keep.js';
 import { post, landmark } from './scene-landmarks.js';
 import { protectSight } from '../briarford-clearance.js';
@@ -155,6 +156,11 @@ export function ramparts(world,g,p,lights) {
     let mesh, height;
     switch(b.kind) {
       case 'keep':
+        if(g.mission.kind==='hold'&&g.mission.id===1) {
+          mesh=riverGate(light);
+          height=8.64;
+          break;
+        }
         mesh=keep(b.side===1,true);
         mesh.scale.set((b.w-.32)/4.94,1.076,(b.d-.4)/4.86);
         for(const s of sides)light(2.73*s,2.47,4.73,.714);

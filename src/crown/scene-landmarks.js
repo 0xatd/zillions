@@ -7,11 +7,12 @@ import { randomPaint } from './scene-ground.js';
 const amber=shade(0xffbc59,2.2);
 const dark=0x3b3647;
 
-export function bronzeBell(a,y,size) {
+export function bronzeBell(a,y,size,z=0) {
   const profile=[[0,.54,iron],[.058,.63,brass],[.117,.619,gold],[.159,.534,brass],
-    [.41,.434,brass],[.764,.361,gold],[.86,.25,brass],[.92,.076,gold],[1.13,.05,iron]];
-  a.drum(0,0,profile.map(([h,r,c])=>[y+h*size,r*size,c]),12);
-  a.drum(0,0,[[y-.176*size,.071*size,iron],[y-.096*size,.096*size,brass],[y,.043*size,gold]]);
+    [.319,.467,brass],[.342,.474,gold],[.369,.462,brass],[.673,.387,brass],
+    [.692,.394,gold],[.724,.372,brass],[.764,.361,gold],[.86,.25,brass],[.92,.076,gold],[1.13,.05,iron]];
+  a.drum(0,z,profile.map(([h,r,c])=>[y+h*size,r*size,c]),12);
+  a.drum(0,z,[[y-.176*size,.071*size,iron],[y-.096*size,.096*size,brass],[y,.043*size,gold]]);
 }
 
 // The old city's bells recur on the standards, ruined arcades and the
