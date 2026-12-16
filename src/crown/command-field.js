@@ -42,6 +42,13 @@ const heights={hero:3.58,boss:6.34,champion:3.57,brute:2.89,mage:2.87,guard:2,ra
 // ticks. In both orthographic cameras the head is directly above the feet.
 // Hidden actors must be filtered before consulting the scene.
 export function fieldTarget(scene,units,eligible,spot,sx,sy,coarse=false) {
+  // A raised health bar may sit over another actor in a crowd. Confirm
+  // its owner is still targetable in the current tick before using it.
+  const id=scene.barAt?.(sx,sy);
+  if (id!=null) {
+    const marked=units.find(u=>u.id===id);
+    if (marked && eligible(marked)) return marked;
+  }
   const base=scene.project(0,0);
   const tile=Math.abs(scene.project(1,0).x-base.x);
   const lift=base.y-scene.project(0,0,1).y;

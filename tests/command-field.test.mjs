@@ -107,6 +107,30 @@ for(const mode of ['Campaign','Underkeep']) {
     assert.equal(detached(),false);
   });
 
+  test(mode+' uses a raised health bar over a body and ignores stale, allied and concealed IDs',()=>{
+    const {g,scene,input,key,pointer,click,enemy,hero,orders}=fixture();
+    const behind={...enemy,x:20,z:22,id:7};
+    g.units.push(behind);
+    let bar=behind.id;
+    scene.barAt=(x,y)=>x===800 && y===540 ? bar : null;
+    pointer('move',800,540);
+    input.update(.1);
+    assert.equal(scene.hover,behind.id);
+    key('a');
+    click(800,540);
+    assert.equal(orders.at(-1).target,behind.id);
+    behind.hidden=true;
+    for (bar of [behind.id,hero.id,999,null]) {
+      click(800,540,2);
+      assert.equal(orders.at(-1).target,enemy.id);
+    }
+    behind.hidden=false;
+    bar=behind.id;
+    behind.hp=0;
+    click(800,540,2);
+    assert.equal(orders.at(-1).target,enemy.id);
+  });
+
   test(mode+' right-click and A-click focus the drawn body, ignore concealed foes and preserve ground orders',()=>{
     const {g,enemy,input,key,pointer,click,scene,marks,orders}=fixture();
     const crowd={...enemy,x:20,z:18,id:4,kind:'guard',radius:.65};
