@@ -3,6 +3,7 @@
 export function surface(c,image,span,angle=0) {
   if (!image?.naturalWidth || !image.naturalHeight) return null;
   const pattern=c.createPattern(image,'repeat');
+  if(!pattern)return null;
   pattern.setTransform(new DOMMatrix().rotate(angle)
     .scale(span/image.naturalWidth,span/image.naturalHeight));
   return pattern;
@@ -54,7 +55,6 @@ export function wetStone(c,rand,x,z,w,d,tint) {
   wash.addColorStop(1,tint+'47');
   c.fillStyle=wash;
   c.fillRect(-1.1,-1.1,2.2,2.2);
-  c.globalCompositeOperation='screen';
   for(let i=0;i<32;i++) {
     const u=rand()-.5,v=rand()-.5;
     c.fillStyle=i%9?tint+'3a':'#ffe4c27a';

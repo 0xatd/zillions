@@ -216,15 +216,14 @@ export function prisonFloor(g,p,lights,paint={}) {
   for(let z=9;z<58;z+=8)for(const x of [20,60])grille(c,x,z,.579,false);
   // Static reflected pools cover the full cell block. The corresponding
   // three-dimensional lights can move between nearby sconces cheaply.
-  c.globalCompositeOperation='screen';
   if(g.room==='cells'||g.room==='sluice') {
     for(const z of [8,29,52])wash(40,z,8.3,'#29889b54');
   }
   for(const s of lights) {
     const x=s.x,z=s.z;
     const glow=p.ghost?p.mist:'#ff6824';
-    wash(x,z,4.8*s.size,glow+'8a');
-    wash(x,z,1.56*s.size,glow+'70');
+    wash(x,z,4.8*s.size,glow+'6a');
+    wash(x,z,1.56*s.size,glow+'44');
     for(let i=0;i<52;i++) {
       const f=rand();
       c.fillStyle=glow+'33';

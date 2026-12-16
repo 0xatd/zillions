@@ -52,6 +52,27 @@ function bars(a,left,right,z,y,h,spacing,rise=0) {
   for(const v of [y+.311,h-.473])a.block(steel,(left+right)/2,v,z+.035,right-left,.113,.127);
 }
 
+// The tie on the wake-up grille is the scrap Fen kept after Highmere.
+// It belongs to the barred wall so it shares the captain's cutaway.
+function greenTie(a,x,y) {
+  const silk=shade(0x5bef5a,3.58), fold=0x1aa86a, edge=0xdcfca4;
+  a.tube(fold,[[x-.168,y+.066,.091,.127],[x,y+.028,-.143,.134],
+    [x+.146,y-.037,.077,.125],[x,y-.081,.142,.126],[x-.162,y-.049,.039,.114]],6);
+  a.oval(silk,x,y,-.213,.225,.192,.147,6,4);
+  // One folded end is snagged over the coping.
+  a.patch(silk,[[0,0,-.243],[.051,.414,-.308],[.148,.638,-.157],[.298,.654,.206],
+    [.457,.428,.334]].map(([u,h,z])=>[
+    [x+u-.151,y+h,z,fold],[x+u,y+h+.05,z-.041,silk],[x+u+.143,y+h,z,edge]]));
+  for(const s of sides) {
+    a.patch(silk,[[0,0,-.216,.081],[.117,-.161,-.321,.149],
+      [.283,-.407,-.329,.179],[.497,-.769,-.441,.16],
+      [.321,s<0?-1.037:-1.327,-.473,.104]].map(([u,h,z,w])=>{
+        const v=x+s*u+h*.209;
+        return [[v-w,y+h,z,fold],[v,y+h+.05,z-.072,silk],[v+w,y+h-.068,z,edge]];
+      }));
+  }
+}
+
 export function cellCage(p,light) {
   const a=new Stonework();
   a.course(0,0,1.46,1.831,.14,[[-.13,.07,soot],[.26,.072,p.stone],
@@ -132,6 +153,10 @@ export function partition(b,width,depth,p,light,outer) {
       const rise=Math.min(1.19,half*.59);
       bars(a,x-half,x+half,0,.29,h,.326,rise);
       vault(a,x,0,h-.074,half,rise,.273,.248,p.dark,p.stone,9);
+      if(outer&&p.room==='cells'&&b.z>60&&j===Math.floor(n/2)) {
+        const spacing=half*2/Math.ceil(half*2/.326);
+        greenTie(a,x+1.5*spacing,h+rise-.304);
+      }
     }
   } else {
     ribs(a,width,depth,h,p,rand);

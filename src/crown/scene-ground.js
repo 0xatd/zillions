@@ -24,7 +24,7 @@ export const seasons = {
 // A chapter has its own weather and landmarks within the act palette.
 // Ford depths are cosmetic: the flooded shallows are open to every unit.
 const chapters={
-  1: {ford:[16,5]},
+  1: {ford:[16,6.46]},
   2: {rain:false,fire:false,turf:'#4e686e',sun:0xa8bfd5,sky:0xcce6ff,ford:[28,11]},
   3: {rain:false,fire:false,turf:'#756953',sun:0xffc185,sky:0xc6d5ea,ford:[23,14]},
   4: {rain:false,fire:false,turf:'#476466',sun:0xffe6c6,sky:0xaddafe,ford:[25,14],standard:'wheel'},
@@ -235,7 +235,13 @@ function landscape(g,p,rand,paint) {
     ctx.fillStyle=rand()>.51?'#2219282c':'#f0d58020';
     ctx.fillRect(x,z,.04+rand()**3*.42,.035+rand()**3*.2);
   }
-  for (const bush of g.brush) wash(bush.x,bush.z,bush.r*1.39,'#142b26de');
+  for (const bush of g.brush) {
+    wash(bush.x,bush.z,bush.r*1.38,'#0c3532ed');
+    for(let j=0;j<31;j++) {
+      const t=j*TAU/31,r=bush.r*(.68+.266*strokes());
+      wash(bush.x+r*Math.sin(t),bush.z+r*Math.cos(t),.65+strokes(),j%3?'#092722ab':'#7bb94240');
+    }
+  }
   for (const s of g.structures) {
     if (s.kind==='wall') {
       for(let j=0;j<8;j++) {
@@ -292,14 +298,12 @@ function landscape(g,p,rand,paint) {
       const offsets=s.kind==='gate'?[-2.72,2.72]:[0];
       for(const dx of offsets) {
         const x=s.x+dx,z=s.z+1;
-        ctx.globalCompositeOperation='screen';
         wash(x,z,3.81,'#f96a2656');
         for(let j=0;j<126;j++) {
           const f=rand();
           ctx.fillStyle = 'rgba(255,148,53,'+(.192*(1-f))+')';
           ctx.fillRect(x+rand()*(.73+f)-.53-f*.94,z+f*6.5,rand()*.66,.042+rand()*.076);
         }
-        ctx.globalCompositeOperation='source-over';
       }
     }
   }
@@ -318,18 +322,55 @@ function landscape(g,p,rand,paint) {
 // Group foliage by patch. The low core leaves actors readable inside
 // concealment and its raised outer leaves mark the reveal boundary.
 export function reeds(a,rand,x,z,r,leaf) {
-  const count=Math.ceil(10*r*r+18*r);
+  const count=Math.ceil(12*r*r+19*r),rim=Math.ceil(25*r);
   for(let i=0;i<count;i++) {
-    const theta=rand()*TAU;
-    const f=i<24*r ? .76+rand()*.21:Math.sqrt(rand())*.85;
+    const theta=TAU*(i+rand()*.72)/rim;
+    const f=i<rim ? .791+rand()*.136:Math.sqrt(rand())*.862;
     const u=x+Math.sin(theta)*f*r, v=z+Math.cos(theta)*f*r;
-    const h=(.33+.56*rand())*(.62+f*.46);
-    const c=shade(leaf,.48+rand()*.74);
+    const tuft=.986+.18*Math.cos(theta*7+u)+.11*Math.sin(theta*3);
+    const h=(.53+.61*rand())*(.372+f*.679)*tuft;
+    const c=shade(rand()<.32?0x509775:leaf,.674+rand()*.626);
     for(let j=0;j<4;j++) {
-      const s=j*2.27+theta, w=.056+rand()*.09;
+      const s=j*2.27+theta, w=.063+rand()*.102;
       const dx=Math.cos(s)*w,dz=Math.sin(s)*w;
-      const top=[u+dz*2,h*(1-.12*j),v-dx*2,shade(c,1.58)];
-      a.triangle(c,[u-dx,0,v-dz,shade(c,.16)],[u+dx,0,v+dz,shade(c,.16)],top);
+      const rise=h*(1-.129*j);
+      const tip=[u+dz*2.736-.077,rise,v-dx*2.736,shade(c,1.52)];
+      const left=[u-dx*.526,0,v-dz*.526,shade(c,.119)];
+      const right=[u+dx*.526,0,v+dz*.526,shade(c,.161)];
+      if(j>1)a.triangle(c,left,right,tip);
+      else {
+        const l=[u+dz-dx,rise*.674,v-dx-dz,c];
+        const t=[u+dz+dx,rise*.706,v-dx+dz,shade(c,.637)];
+        a.patch(c,[[left,right],[l,t]]);
+        a.triangle(c,l,t,tip);
+      }
+    }
+    if(i<rim&&rand()<.184) {
+      const color=rand()<.6?0xe3b166:0xa4c2ab;
+      a.triangle(c,[u-.034,0,v],[u+.041,0,v],[u-.086,h*1.19,v]);
+      a.triangle(color,[u-.14,h*.957,v],[u+.006,h*1.043,v],[u-.146,h*1.31,v]);
+    }
+  }
+}
+
+// Keep bank stones ankle-high. The flooded edge and the whole of the
+// river remain open to commands, including away from the three bridges.
+function shallows(a,g,p,rand) {
+  const [level,width]=p.ford;
+  for(let j=0;j<60;j++) {
+    const bank=j%2?1:-1;
+    const x=rand()*80, z=level+bank*(width*.5+.46*Math.sin(x*.536)+rand()*.537);
+    if(g.lanes.some(lane=>Math.abs(lane-x)<3.51))continue;
+    for(let i=0;i<3;i++) {
+      const u=x+(rand()-.5)*1.41, v=z+(rand()-.5)*.435;
+      const s=.122+rand()**2*.299;
+      a.rock(rand,u,-.113,v,1.24*s,1.086*s,.973*s,0x596062,rand()>.67?0x739555:0);
+      if(s<.2)continue;
+      for(let k=-2;k<=2;k++) {
+        const c=shade(p.leaf,.713+rand()*.549);
+        a.triangle(c,[u+k*.08,0,v+s*bank],[u+k*.08+.064,.029,v+s*bank],
+          [u+k*.231,.288+rand()*.371,v+bank*s*1.26,shade(c,1.28)]);
+      }
     }
   }
 }
@@ -386,6 +427,7 @@ export function paintLand(world,g,p,paint={}) {
         [x+j*.14,.13+rand()*.26,z+rand()*.19,flower&&j===0?0xffbc5e:c]);
     }
   }
+  if(p.ford)shallows(plants,g,p,rand);
   world.add(plants.mesh('crown-thicket',false,'foliage'));
   return riverbanks(world,g,p);
 }
