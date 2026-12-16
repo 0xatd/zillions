@@ -81,6 +81,9 @@ try {
     await p.reload();
     await click('[data-do="start"]');
     await p.waitForSelector('.rc-ally');
+    const pack=()=>p.locator('.rc-pack [data-slot]').evaluateAll(els=>els.map(el=>el.getAttribute('aria-label')));
+    const equipped=['Inspect Red briar','Use Star of the Ford','Use The Unbroken Oath'];
+    assert.deepEqual(await pack(),equipped);
     await shot('lockup');
     assert.match(await p.innerText('.rc-time'),/Mission 2\/6/);
     await click('.rc-ally');
@@ -92,6 +95,7 @@ try {
     await click('[data-option="confirm"]');
     await p.waitForSelector('.rc-ally');
     assert.equal(await p.locator('.rc-hud').count(),1,'exactly one HUD after restart');
+    assert.deepEqual(await pack(),equipped);
     await leave();
     assert.deepEqual(failures,[]);
     console.log(width+'×'+height+' campaign controls passed');

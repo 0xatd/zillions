@@ -1,7 +1,7 @@
 import { makeRNG } from '../utils.js';
 import { build, dist, settle, summonPoint, visible, walk } from './sim-field.js';
 import { spawn, hit, strike } from './sim-combat.js';
-import { emit, heal, protect, refreshStats, ITEMS, POWERS } from './sim-gear.js';
+import { emit, heal, protect, refreshStats, savedItems, POWERS } from './sim-gear.js';
 
 // Room geometry is also the collision map. Every entry gives the center
 // and full extents of one wall, pillar, furnace or raised walkway.
@@ -99,11 +99,7 @@ function restoreKit(g,carry) {
   const valid=n=>Number.isSafeInteger(n) && n>=0;
   if (valid(carry.gold)) h.gold=carry.gold;
   if (valid(carry.level)) h.level=Math.min(8,Math.max(1,carry.level));
-  for (const key of Array.isArray(carry.items) ? carry.items : []) {
-    const item=ITEMS.find(i=>i.key===key);
-    if (item && (item.consumable || !h.items.includes(key))) h.items.push(key);
-    if (h.items.length===6) break;
-  }
+  h.items=savedItems(carry.items);
   refreshStats(g);
   h.hp=h.maxHp;
   h.mana=h.maxMana;

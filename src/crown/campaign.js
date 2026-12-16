@@ -2,8 +2,8 @@ import { campaignPosition, campaignStops, chapterName } from './chapters.js';
 import { loadPaint } from './paint.js';
 import { doorKnock } from './command-audio.js';
 import { script, companions, paths, frame } from './chronicle.js';
-import { POWERS } from './sim-gear.js';
-import { emblem } from './command-art.js';
+import { ITEMS, POWERS } from './sim-gear.js';
+import { emblem, equipment } from './command-art.js';
 import { library, newRun, activeRoom, stage, proceed, offers, difficulties, missionSetup, record } from './journey.js';
 
 const root=document.getElementById('chronicle');
@@ -92,7 +92,7 @@ function cover() {
     <div class="task"><strong>Hold for 4:30 &nbsp; · &nbsp; 11 waves</strong>
       <p>You control Fen. Move between the three lanes and aim Thorn Rain at groups. Your guards return automatically, up to 18 at a time.</p></div>
     <div class="actions">${next('start','Begin the siege')}${levelPicker()}</div>
-    <p class="aside">Each victory saves a checkpoint in this browser.</p>
+    <p class="aside">Each victory saves your gear and progress in this browser.</p>
   </div>`);
 }
 
@@ -115,9 +115,18 @@ function brief() {
       <p class="tip">${m.tip}</p>
       <div class="company">${panel('friends',c.panel)}
       <div><strong>${c.name} <span>· ${c.role}</span></strong><p>${c.ability}</p></div></div>
-      ${first?`<p>${c.bond}</p><p class="aside">Your gear was lost in the fall. What you find below stays with you until you escape.</p>`:kit()}
+      ${first?`<p>${c.bond}</p>`:kit()}
+      ${pack()}
       <div class="actions">${next('start',first?'Break out':'Enter room')}${levelPicker()}</div>
     </div>`);
+}
+function pack() {
+  const items=journey.carry?.items;
+  if (!items?.length) return '<p class="aside">Gear and unused supplies stay with you until you escape.</p>';
+  return `<div class="satchel"><small>Fen’s pack</small>${items.map(key=>{
+    const item=ITEMS.find(i=>i.key===key);
+    return `<span role="img" aria-label="${item.name}" title="${item.name} · ${item.detail}">${equipment(key)}</span>`;
+  }).join('')}</div>`;
 }
 function kit() {
   const {level,gold}=journey.carry;
@@ -161,6 +170,7 @@ function aftermath() {
         <strong>${clock(r.time)} &nbsp; · &nbsp; ${r.kills} kills &nbsp; · &nbsp; ${r.deaths} deaths</strong>
         <p>${r.gold} gold earned &nbsp; · &nbsp; ${shelf.saved?'Progress saved':'Room complete'}</p>
       </div>
+      ${key==='gate' && journey.carry?.items.length?pack():''}
       <div class="actions">${next(key==='warden'?'knock':'take',action)}</div>
     </div>`);
 }

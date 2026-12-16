@@ -40,6 +40,9 @@ button,select,a{touch-action:manipulation}
 #chronicle .lead{font:clamp(21px,1.63vw,28px)/1.38 var(--book);color:#ffedd0;text-wrap:pretty}
 #chronicle .aside,#chronicle .tip{color:#bbcfcf;font-size:.94em}
 #chronicle .aside{margin:20px 0 0}
+#chronicle .satchel{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:14px}
+#chronicle .satchel small{margin:0 8px 0 0}
+#chronicle .satchel .rc-tile{display:block;width:34px;height:34px;border:1px solid var(--gold);border-radius:5px}
 #chronicle .aside button{color:var(--gold);border-bottom:1px solid var(--line)}
 #chronicle small,#chronicle cite{display:block;text-transform:uppercase;font:700 clamp(14px,1.06vw,18px)/1.25 var(--ui);color:var(--mint);letter-spacing:.14em}
 #chronicle strong{font:600 22px/1.15 var(--ui);color:var(--gold)}
