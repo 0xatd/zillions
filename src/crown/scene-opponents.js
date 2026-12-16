@@ -2,10 +2,10 @@ import { captains } from '../captains/roster.js';
 import { sides, TAU, shade, joint } from '../captains/sculpt.js';
 import { Stonework, facing, brass, gold, iron, sun, granite } from '../briarford-heraldry.js';
 import { drownedColors, drownedFace } from './scene-actors-drowned.js';
-import { gold as sunGold, amber, light as sunglow } from './scene-actors-regalia.js';
+import { gold as sunGold, amber, light as sunglow } from '../captains/highmere-regalia.js';
 import { gaolerRegalia } from './scene-actors-gaoler.js';
 import { reach } from '../captains/rig.js';
-import { dress, plates, collar, mantle, gild as bronze, gilt } from './scene-actors-robes.js';
+import { dress, plates, collar, mantle, gild as bronze, gilt } from '../captains/highmere-robes.js';
 
 // These adornments live on the same animated head and arm joints as the
 // underlying rig. A turn, flinch or cast carries the whole costume with it.

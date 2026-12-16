@@ -1,7 +1,7 @@
-import {fabricJoint, joint, shade, sides, TAU, blend} from '../captains/sculpt.js';
-import {figure, ease} from '../captains/rig.js';
-import {gloves, sleeves, tunic} from '../captains/tailor.js';
-import {amber, gold, light, ruby, jewel, greaves} from './scene-actors-regalia.js';
+import {fabricJoint, joint, shade, sides, TAU, blend} from './sculpt.js';
+import {figure, ease} from './rig.js';
+import {gloves, sleeves, tunic} from './tailor.js';
+import {amber, gold, light, ruby, jewel, greaves} from './highmere-regalia.js';
 
 export const black=0x101625, iron=0x344452, pewter=0x8295a1, gild=0xc28843, gilt=0xf1c778;
 export const hide=0x552f20, bright=0xffebaf;
@@ -113,6 +113,7 @@ export function plates(rig,base,trim,w=.276) {
 export function rubyPlate(rig,s) {
   const red=0xc30336;
   const plate=joint(rig.body,'ruby-pauldron',s*.518,.536,.016,0,0,-s*.264);
+  rig.before.push(({down})=>plate.position.z=.016+.068*ease(.49,.81,down));
   const {metal:m}=rig.paint(plate);
   m.stack(red,[[-.299,.374,.349,0,0,0x511332],[-.27,.461,.404,0,0,amber],
     [-.167,.471,.418,0,0,gold],[-.122,.443,.401,0,0,light],

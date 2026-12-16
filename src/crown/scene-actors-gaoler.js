@@ -1,5 +1,5 @@
 import {joint, sides, TAU} from '../captains/sculpt.js';
-import {gold, amber, light} from './scene-actors-regalia.js';
+import {gold, amber, light} from '../captains/highmere-regalia.js';
 
 const pit=0x120929, purple=0x561690, lavender=0xa357ed;
 const pitch=0x2f204c, plum=0x56336c, bronze=0xbd5b1d;

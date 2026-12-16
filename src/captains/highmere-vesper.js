@@ -1,15 +1,12 @@
-import {joint, sides, TAU, workshop} from '../captains/sculpt.js';
-import {ease} from '../captains/rig.js';
-import {moth} from '../captains/moth.js';
-import {gold, light, jewel, amethyst} from './scene-actors-regalia.js';
-import {swoop} from './scene-actors-faces.js';
+import {fabricJoint, joint, sides, TAU} from './sculpt.js';
+import {gold, light, jewel, amethyst} from './highmere-regalia.js';
+import {swoop} from './highmere-faces.js';
 
 const pink=0xf277fa, lilac=0xc478ff, ivory=0xfff5fc, grape=0x41144f;
 
-// Apply the new plum skin and luminous primaries only to this companion.
-// Her existing animated feet, curls, eyelids, silk thread and spindle all
-// remain on the moth rig, including both spell and projectile sockets.
-function plum(node) {
+// Preserve the different hues stitched into the silk panels while
+// carrying the same violet skin and plum-colored shadows between scenes.
+export function plum(node) {
   for (const part of node.children) {
     if (!part.isMesh||part.material.name!=='captain_cloth') continue;
     const c=part.geometry.attributes.color;
@@ -23,7 +20,7 @@ function plum(node) {
 
 function hair(paint,head) {
   head.scale.set(1.162,1.208,1.166);
-  const {cloth}=paint(head);
+  const {cloth}=paint(fabricJoint(head,'temple-curls'));
   for(const s of sides) {
     const tag=s<0?'_r':'_l';
     const eye=paint(head.getObjectByName('eye'+tag));
@@ -37,7 +34,6 @@ function hair(paint,head) {
     // Curl the new pink-gold antenna around the moving golden comb.
     const base=head.getObjectByName('feeler'+tag);
     const plume=paint(base);
-    plume.bend={child:base.getObjectByName('feeler_tip'),weight:(_,y)=>ease(.098,.397,y)};
     plume.light.tube(pink,[[0,0,.042,.022],[s*.107,.217,.042,.037,.036,lilac],
       [s*.243,.353,.066,.073],[s*.386,.426,.089,.064,.047,pink],
       [s*.512,.396,.104,.038,.031,light],[s*.576,.316,.114,.023,.019,light],
@@ -48,13 +44,16 @@ function hair(paint,head) {
       plume.cloth.facet(pink,[[s*(x-.059),y-.087,.067],[s*(x-.09),y+.101,.071],
         [s*(x+.045),y,.073]],[s*x,y+.026,.109,0xffbdcf]);
     }
+    swoop(cloth,0xffeed8,ivory,[[s*.04,.228,.193,.066],[s*.115,.237,.216,.083],
+      [s*.214,.153,.206,.065],[s*.253,.053,.152,.032],[s*.243,-.061,.154,.017],
+      [s*.226,-.106,.167,.004]],[0,0,1]);
     for(let i=0;i<3;i++){
       const z=.131-.143*i;
-      swoop(cloth,0xf1bffa,ivory,[[s*.013,.306,z,.097],[s*.149,.356,z,.105],
+      swoop(cloth,0xffddea,ivory,[[s*.013,.306,z,.097],[s*.149,.356,z,.105],
         [s*.297,.273,z+.023,.127],[s*.334,.171,z+.059,.093],
         [s*.31,.109,z+.093,.066],[s*.341,.07,z+.149,.029],
         [s*.439,.026,z+.206,.007]],[1,0,0]);
-      swoop(cloth,0xe597f4,ivory,[[s*.153,.082,z-.134,.072],[s*.298,-.064,z-.194,.131],
+      swoop(cloth,0xe5bef3,ivory,[[s*.153,.082,z-.134,.072],[s*.298,-.064,z-.194,.131],
         [s*.443,-.124,z-.239,.089],[s*.592,-.012,z-.313,.004]]);
     }
   }
@@ -66,8 +65,6 @@ function wings(paint,body) {
     const span=body.getObjectByName(jointName);
     span.scale.set(high?1.079:1.046,1.093,1);
     const glow=paint(span);
-    const child=span.getObjectByName(high?'forewing_tip':'hindwing_tip');
-    glow.bend={child,weight:(x,y)=>ease(.243,1.067,s*x-(high?0:.323*y))};
     const place=(x,y,c,front)=>[s*x,y,
       .094*Math.sin(x*3.126)-.082*y+.061*Math.sin(y*4.06)-.071*x*x+.07*front,c];
     const fan=high?
@@ -97,25 +94,19 @@ function lantern(paint,handle) {
   }
 }
 
-export function vesper() {
-  const actor=moth(false);
-  const {node,pose}=actor;
-  plum(node);
-  node.scale.multiplyScalar(1.141);
-  const body=node.getObjectByName('body');
-  const handle=joint(node.getObjectByName('hand_l'),'moth-lantern',.007,-.075,.075);
-  const {paint,bind}=workshop(node);
-  lantern(paint,handle);
-  hair(paint,node.getObjectByName('head'));
+// Both scenes paint directly onto the moving wing and antenna joints.
+// The prison lamp stays in the free hand during the escape only.
+export function mothRegalia({body,head,paint,left,after},dungeon) {
+  hair(paint,head);
   wings(paint,body);
   const pendant=joint(body,'moth-jewel',0,.347,.312,-.199);
   jewel(paint(pendant),amethyst,.137,.011,4);
-  const update=bind();
-  return {...actor,height:3.311,pose(q={}){
-    pose(q);
+  if(!dungeon)return;
+  const handle=joint(left.hand,'moth-lantern',.007,-.075,.075);
+  lantern(paint,handle);
+  after.push(q=>{
     handle.quaternion.copy(handle.parent.quaternion).invert();
-    handle.rotateX((q.reduced?0:.19)*Math.sin((q.time||0)*4.1));
-    handle.rotateZ(-1.35*(q.down||0));
-    update();
-  }};
+    handle.rotateX((q.reduced?0:.19)*(1-q.down)*Math.sin(q.time*4.1));
+    handle.rotateZ(-1.35*q.down);
+  });
 }

@@ -1,5 +1,5 @@
-import { joint, sides, shade, TAU } from '../captains/sculpt.js';
-import { gold, light } from './scene-actors-regalia.js';
+import { joint, sides, shade, TAU } from './sculpt.js';
+import { gold, light } from './highmere-regalia.js';
 
 const ink=0x1b1027, dusk=0x351d3f, dark=0x21112e, shine=0x69435f;
 const skin=0xef8654, tan=0xbc4c36, fire=0xffad69;
@@ -51,7 +51,7 @@ function face(rig,{eye,flare,brow,point=false,smile=false,elder=false}) {
       edge(.035,-.003,.019),edge(-.028,-.022,.027)],edge(-.019,.006,.037).concat(flare));
     light.oval(flare,-s*.024,.001,.033,.019,.016,.009,6,3);
     rig.before.push(({time,down,hurt,reduced})=>{
-      const blink=reduced?0:Math.max(0,1-Math.abs((time+1.74)%4.33-.091)/.091);
+      const blink=reduced||down?0:Math.max(0,1-Math.abs((time+1.74)%4.33-.091)/.091);
       lid.scale.y=Math.max(.033,1-blink-.93*down-.56*hurt);
     });
     shape(brow,[[.009,.077,.26],[.047,.025,.279],[.173,.093,.249],
@@ -80,7 +80,7 @@ function forelock(m) {
     [-.133,.236,.344,.071],[-.239,.185,.325,.054],[-.31,.099,.294,.037],
     [-.338,-.01,.23,.004]]);
   swoop(m,dark,shine,[[.141,.232,.143,.041],[.053,.352,.214,.069],
-    [-.104,.391,.259,.076],[-.264,.397,.253,.05],[-.359,.492,.29,.002]]);
+    [-.104,.391,.259,.076],[-.236,.358,.321,.051],[-.324,.399,.364,.002]]);
   swoop(m,dusk,shine,[[.014,.321,.181,.053],[.093,.271,.249,.049],
     [.099,.196,.257,.035],[.067,.135,.283,.002]],[1,0,0]);
 }
@@ -141,7 +141,7 @@ export function pellFace(rig) {
       at(-.325,.524,.167,0xc58eab),at(-.186,1,.112,ivory),at(-.076,1,.064),
       at(.036,.475,.017)],7,{flat:true});
     metal.stack(gold,[at(-.406,.741,.165),at(-.367,.778,.166,light),at(-.321,.726,.163)],8);
-    rig.before.push(q=>braid.rotation.x=.16*Math.sin(3*q.time+1.18*i)*q.motion-.216*q.step-.332*q.hurt);
+    rig.before.push(q=>braid.rotation.x=.16*Math.sin(3*q.time+1.18*i)*q.motion*(1-q.down)-.216*q.step-.332*q.hurt);
   }
   rig.before.push(q=>jaw.rotation.x=-.094-.39*q.spell-.11*q.wind+.078*q.breath);
 }

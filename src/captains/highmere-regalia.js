@@ -1,5 +1,5 @@
-import { fabricJoint, joint, shade, sides, TAU } from '../captains/sculpt.js';
-import { ease } from '../captains/rig.js';
+import { fabricJoint, joint, shade, sides, TAU } from './sculpt.js';
+import { ease } from './rig.js';
 
 export const gold=0xffa70e, amber=0xbe4c14, light=0xffed6a;
 export const forest=0x075a41, clover=0x58c00c, citron=0xbeee19;
@@ -61,9 +61,9 @@ function sunrise(rig,pin,scale) {
   jewel(finish,emerald,.16,.104,10);
 }
 
-export function sunArmor(rig) {
+export function sunArmor(rig,field=false) {
   const {body}=rig;
-  const {cloth,metal}=rig.paint(body);
+  const {cloth,metal}=rig.paint(fabricJoint(body,'leather-strap'));
   const strap=[[.51,.573,-.327,.084,.036],[.251,.442,-.492,.082,.036],
     [.015,.309,-.554,.082,.041],[-.271,.131,-.586,.077,.032],[-.415,.084,-.474,.074,.034]];
   cloth.tube(bark,strap,6,{axis:[-.5,1,0]});
@@ -78,8 +78,21 @@ export function sunArmor(rig) {
   // remains a landmark when Fen turns away to face the next wave.
   const rear=joint(body,'sun-brooch',.625,.652,-.323,-.761,Math.PI-.343);
   const front=joint(body,'sun-crest',.565,.589,.357,-.354,.43);
-  sunrise(rig,rear,1.121);
-  sunrise(rig,front,.995);
+  // Leave room for the lower bow grip in the Hall and field stance.
+  if(field) {
+    base.position.y+=.071;
+    base.scale.setScalar(.882);
+    front.position.set(.558,.68,.303);
+  }
+  sunrise(rig,rear,field?.991:1.121);
+  sunrise(rig,front,field?.84:.995);
+  // The pauldron rolls around the shoulder as his weight comes down.
+  rig.before.push(({down})=>{
+    const roll=ease(.44,.81,down);
+    rear.position.z=-.323+.251*roll;
+    rear.rotation.x=-.761+.399*roll;
+    base.position.z=-.027+.069*roll;
+  });
   const clasp=joint(body,'emerald-clasp',.026,.408,.374,-.354);
   jewel(rig.paint(clasp),emerald,.106,.014,4);
   const side=rig.paint(rig.right.arm).cloth;
@@ -105,7 +118,7 @@ export function greaves(rig,leather=bark,trim=gold,width=1) {
     trouser.stack(0x282238,[[-t-.039,.113],[-t+.053,.157,.161,0,0,0x33234b],
       [-t+.203,.189,.176,.019,0,0x241b37],[.03,.177]],8);
     const {cloth,metal}=rig.paint(shin);
-    cloth.stack(leather,[[-l-.056,.131,.172],[-l+.093,.148,.204,.019],
+    cloth.stack(leather,[[-l-.025,.131,.132],[-l+.093,.148,.204,.019],
       [-.253,.193,.198,0,0,shade(leather,1.32)],[-.075,.208,.219],
       [.025,.159,.178,.009,0,shade(leather,.61)]],8,
       {warp(p,a){p[0]*=width;p[2]+=.024*Math.cos(a);},flat:true});
@@ -145,6 +158,8 @@ export function rangerHood(rig) {
     arc(-.033,.852,.866,0,0,0x101632),
   ];
   m.patch(forest,rows,{flat:true});
+  const loose=rig.head.scale.z;
+  rig.before.push(({down})=>rig.head.scale.z=loose*(1-.264*ease(.484,.749,down)));
   m.stack(forest,[[-.347,.321,.273,-.128,0,root],[-.121,.396,.307,-.134],
     [.182,.294,.24,-.178],[.281,.208,.178,-.153]],10);
   for(const s of sides) {
@@ -160,9 +175,10 @@ export function rangerHood(rig) {
 // Long, clearly separated leaf tips are weighted to the second joint.
 // They stream clear of the planted boot without losing the broad green
 // color block that helps pick out the player in a crowd.
-export function greenMantle(rig) {
-  const yoke=fabricJoint(rig.body,'cloak-yoke',0,.549,-.236);
-  const tail=fabricJoint(yoke,'cloak-hem',0,-.617,-.293);
+export function greenMantle(rig,field=false) {
+  const yoke=fabricJoint(rig.body,field?'mantle':'cloak-yoke',0,.549,-.236);
+  const tail=fabricJoint(yoke,field?'cloak_hem':'cloak-hem',0,-.617,-.293);
+  if(field)yoke.scale.set(.688,.754,.677);
   const layer=rig.paint(yoke);
   layer.bend={child:tail,weight:(_,y)=>ease(-.291,-1.144,y)};
   const profile=[[-1,.26,forest],[-.854,.037,0x128c40],[-.666,.209,forest],
@@ -178,10 +194,88 @@ export function greenMantle(rig) {
   layer.cloth.patch(forest,[row(0),row(.312),row(.644),row(.842),row(.874,clover),
     row(.97,citron),row(1,forest)],{flat:true});
   rig.before.push(q=>{
-    const breeze=Math.sin(q.time*3.78+.857*q.walk)*q.motion;
+    const breeze=Math.sin(q.time*3.78+.857*q.walk)*q.motion*(1-q.down);
     yoke.rotation.set(.186+.26*q.step+.151*q.spell+.054*breeze,-.088+.131*q.walk,
       .073*breeze+.066*q.hurt);
+    const swing=field?.137*q.step*Math.cos(TAU*q.phase):0;
     tail.rotation.set(.087+.355*q.step+.201*q.surge+.117*breeze,
-      .211*q.walk+.146*breeze,.101*q.walk+.151*breeze);
+      .211*q.walk+.146*breeze+swing,.101*q.walk+.151*breeze);
   });
+  return yoke;
+}
+
+const sprig=0xa2e212;
+// The broken green ribbon is the piece of Fen's uniform that makes
+// it through the grate. Two strips attached to his left wrist flutter
+// at different frequencies as the bow is drawn and released.
+export function ribbon(rig,dungeon,field=false) {
+  rig.paint(rig.left.fore).cloth.stack(sprig,[[-.4,.106],[-.363,.119],[-.334,.108]],10,
+    {warp(p,a,i){p[1]+=.018*Math.cos(a+i*2);p[3]=shade(sprig,1+.27*Math.sin(4*a));}});
+  for (const s of sides) {
+    const root=fabricJoint(rig.left.hand,'green-ribbon',.089,.027,-.046);
+    const tip=fabricJoint(root,'ribbon-tip',.52,-.139,-.26);
+    const cloth=rig.paint(root);
+    cloth.bend={child:tip,weight:x=>ease(.29,.91,x)};
+    cloth.cloth.patch(clover,Array.from({length:14},(_,i)=>{
+      const k=i/13,f=.069*Math.sin(10*k+s);
+      const x=k*(1.271+s*.193), z=-k*(.779-.25*s)+.774*f;
+      const y=f-.26*k+.201*s*k;
+      return [[x,y,z,.51<k?0x5bac00:0x71b719],[x,y+.069,z+.121,sprig],
+        [x+(i===13?.168:0),y+.159,z+.154,0xe9ff39]];
+    }));
+    // Stay fixed to the wrist, but let the wind carry both strips past
+    // the left edge of the mantle even when the bow grip turns.
+    rig.after.push(q=>{
+      const beat=q.motion*(1-q.down)*Math.cos(q.time*5.9+2*s);
+      root.quaternion.copy(root.parent.quaternion).invert();
+      // In the press of the siege the ribbon streams closer to his
+      // shoulder. It unfurls to its full width in the prison draught.
+      root.rotateY((dungeon?.028:.304)+.461*q.step-.243*q.draw);
+      if(field)root.scale.set(.578,.818,.732);
+      else root.scale.x=dungeon?1:.857+.116*q.step;
+      root.rotateZ(.197*beat+.055*q.walk-.32*q.draw);
+      tip.rotation.set(.34*beat,.19*q.walk,.377*beat+.197*q.loose);
+    });
+  }
+}
+
+export function fletching(rig,field=false) {
+  const bag=joint(rig.body,'quiver',-.523,.286,-.529,.17,0,.431);
+  if(field)bag.scale.setScalar(.843);
+  const {cloth,metal}=rig.paint(bag);
+  cloth.stack(0x63233b,[[-.63,.123],[-.557,.181],[.297,.196],[.471,.216],
+    [.568,.249],[.577,.196],[.448,.179,undefined,0,0,0x101625]],9);
+  for(const [y,r] of [[-.557,.19],[.329,.219],[.503,.263]]) {
+    metal.stack(gold,[[y-.033,r*.947,undefined,0,0,amber],[y-.013,r],[y+.061,r],
+      [y+.074,r*.923,undefined,0,0,light]],9,{caps:false});
+  }
+  for(const s of sides)metal.tube(gold,[[s*.13,.275,-.14,.018],[s*.051,.114,-.198,.024],
+    [s*.116,-.016,-.159,.019],[0,-.229,-.186,.011]],5);
+  rig.before.push(q=>{
+    const slip=ease(.39,.81,q.down);
+    bag.position.x=-.523-.184*slip;
+    bag.position.z=-.529+.468*slip;
+    bag.rotation.x=.17-.139*slip;
+    bag.rotation.z=.419+.051*q.walk+.057*q.loose;
+  });
+  for(let i=0;i<4;i++) {
+    const x=i%2?.091:-.091,z=i<2?-.083:.073;
+    const pivot=joint(bag,'fletching_'+i,x,.441,z);
+    const feather=rig.paint(pivot).cloth;
+    const y=.726-(i%3)*.097;
+    feather.stack(0x4d2032,[[0,.026],[y,.022,undefined,0,0,amber]],5);
+    for (const s of sides) {
+      const at=(x,h,z,c)=>[s*x,y+h,z,c];
+      for(const k of [0,1,2]) {
+        const t=-.109*k;
+        feather.facet(gold,[k?at(0,t,0,amber):at(.007,.076,0,light),at(.103,t-.036,-.021,light),
+          at(.097,t-.118,-.017,gold),at(.002,t-.196,.019,amber)],
+          at(.033,t-.088,-.054,0xffcb14));
+      }
+    }
+    rig.before.push(q=>{
+      const sway=.067*q.step*Math.sin(TAU*q.phase+.22*i)+.053*q.hurt;
+      pivot.rotation.set(1.286*z+sway,.22*(i-2),-x*1.31+.238*sway-.046*q.loose);
+    });
+  }
 }

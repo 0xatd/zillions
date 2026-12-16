@@ -1,86 +1,12 @@
-import { fabricJoint, joint, mix, shade, sides, TAU } from '../captains/sculpt.js';
+import { joint, mix, shade, sides, TAU } from '../captains/sculpt.js';
 import { reach, ease } from '../captains/rig.js';
-import { fenFace, pellFace, nixFace } from './scene-actors-faces.js';
-import { rangerHood, greenMantle, sunArmor, clover, citron, forest, gold, light, amber, jewel, ruby } from './scene-actors-regalia.js';
+import { fenFace, pellFace, nixFace } from '../captains/highmere-faces.js';
+import { ribbon, fletching, rangerHood, greenMantle, sunArmor, clover, citron, forest, gold, light, amber, jewel, ruby } from '../captains/highmere-regalia.js';
 import { longbow } from '../captains/archers.js';
-import { vesper } from './scene-actors-vesper.js';
-import { dress, mantle, rubyPlate, orchidPlate, collar, black, iron, gild, gilt, hide } from './scene-actors-robes.js';
+import { moth } from '../captains/moth.js';
+import { dress, mantle, rubyPlate, orchidPlate, collar, black, iron, gild, gilt, hide } from '../captains/highmere-robes.js';
 
-const sprig=0xa2e212;
 const indigo=0x7429d6, shadow=0x220c44, crimson=0xe11135;
-
-// The broken green ribbon is the piece of Fen's uniform that makes
-// it through the grate. Two strips attached to his left wrist flutter
-// at different frequencies as the bow is drawn and released.
-function ribbon(rig,dungeon) {
-  rig.paint(rig.left.fore).cloth.stack(sprig,[[-.4,.106],[-.363,.119],[-.334,.108]],10,
-    {warp(p,a,i){p[1]+=.018*Math.cos(a+i*2);p[3]=shade(sprig,1+.27*Math.sin(4*a));}});
-  for (const s of sides) {
-    const root=fabricJoint(rig.left.hand,'green-ribbon',.089,.027,-.046);
-    const tip=fabricJoint(root,'ribbon-tip',.52,-.139,-.26);
-    const cloth=rig.paint(root);
-    cloth.bend={child:tip,weight:x=>ease(.29,.91,x)};
-    cloth.cloth.patch(clover,Array.from({length:14},(_,i)=>{
-      const k=i/13,f=.069*Math.sin(10*k+s);
-      const x=k*(1.271+s*.193), z=-k*(.779-.25*s)+.774*f;
-      const y=f-.26*k+.201*s*k;
-      return [[x,y,z,.51<k?0x5bac00:0x71b719],[x,y+.069,z+.121,sprig],
-        [x+(i===13?.168:0),y+.159,z+.154,0xe9ff39]];
-    }));
-    // Stay fixed to the wrist, but let the wind carry both strips past
-    // the left edge of the mantle even when the bow grip turns.
-    rig.after.push(q=>{
-      const beat=q.motion*Math.cos(q.time*5.9+2*s);
-      root.quaternion.copy(root.parent.quaternion).invert();
-      // In the press of the siege the ribbon streams closer to his
-      // shoulder. It unfurls to its full width in the prison draught.
-      root.rotateY((dungeon?.028:.304)+.461*q.step-.243*q.draw);
-      root.scale.x=dungeon?1:.857+.116*q.step;
-      root.rotateZ(.197*beat+.055*q.walk-.32*q.draw);
-      tip.rotation.set(.34*beat,.19*q.walk,.377*beat+.197*q.loose);
-    });
-  }
-}
-
-function fletching(rig) {
-  const bag=joint(rig.body,'quiver',-.523,.286,-.529,.17,0,.431);
-  const {cloth,metal}=rig.paint(bag);
-  cloth.stack(0x63233b,[[-.63,.123],[-.557,.181],[.297,.196],[.471,.216],
-    [.568,.249],[.577,.196],[.448,.179,undefined,0,0,black]],9);
-  for(const [y,r] of [[-.557,.19],[.329,.219],[.503,.263]]) {
-    metal.stack(gold,[[y-.033,r*.947,undefined,0,0,amber],[y-.013,r],[y+.061,r],
-      [y+.074,r*.923,undefined,0,0,light]],9,{caps:false});
-  }
-  for(const s of sides)metal.tube(gold,[[s*.13,.275,-.14,.018],[s*.051,.114,-.198,.024],
-    [s*.116,-.016,-.159,.019],[0,-.229,-.186,.011]],5);
-  rig.before.push(q=>{
-    const slip=ease(.39,.81,q.down);
-    bag.position.x=-.523-.184*slip;
-    bag.position.z=-.529+.259*slip;
-    bag.rotation.x=.17-.139*slip;
-    bag.rotation.z=.419+.051*q.walk+.057*q.loose;
-  });
-  for(let i=0;i<4;i++) {
-    const x=i%2?.091:-.091,z=i<2?-.083:.073;
-    const pivot=joint(bag,'fletching_'+i,x,.441,z);
-    const feather=rig.paint(pivot).cloth;
-    const y=.726-(i%3)*.097;
-    feather.stack(0x4d2032,[[0,.026],[y,.022,undefined,0,0,amber]],5);
-    for (const s of sides) {
-      const at=(x,h,z,c)=>[s*x,y+h,z,c];
-      for(const k of [0,1,2]) {
-        const t=-.109*k;
-        feather.facet(gold,[k?at(0,t,0,amber):at(.007,.076,0,light),at(.103,t-.036,-.021,light),
-          at(.097,t-.118,-.017,gold),at(.002,t-.196,.019,amber)],
-          at(.033,t-.088,-.054,0xffcb14));
-      }
-    }
-    rig.before.push(q=>{
-      const sway=.067*q.step*Math.sin(TAU*q.phase+.22*i)+.053*q.hurt;
-      pivot.rotation.set(1.286*z+sway,.22*(i-2),-x*1.31+.238*sway-.046*q.loose);
-    });
-  }
-}
 
 function fen(dungeon) {
   const rig=dress('sniper',{shirt:0x188335,hem:forest,bracer:0x61233a,trim:gold,scale:1.317,width:1.208});
@@ -226,6 +152,10 @@ function nix() {
 export function protagonist(unit,mission) {
   if(unit.key==='turtle')return pell();
   if(unit.key==='danny')return nix();
-  if(unit.key==='vesper')return vesper();
+  if(unit.key==='vesper') {
+    const actor=moth(false,true);
+    actor.node.scale.multiplyScalar(1.141);
+    return {...actor,height:3.311};
+  }
   return fen(mission?.kind==='delve');
 }

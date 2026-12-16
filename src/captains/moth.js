@@ -3,7 +3,8 @@ import { fabricJoint, joint, shade, blend, mix, sides, TAU } from './sculpt.js';
 import { face, lock } from './faces.js';
 import { gem, gloves, gold, sun } from './tailor.js';
 import { star, crystal } from './inlays.js';
-import { flower, jasmine, leaf } from './botany.js';
+import { leaf } from './botany.js';
+import { mothRegalia, plum } from './highmere-vesper.js';
 import { filament } from './silk.js';
 
 const wisteria=0x9a77bd, lavender=0xb99cda, cream=0xffe3b4, shell=0xfff1de;
@@ -38,7 +39,7 @@ function moonMark(layer,center,r,place,shadeA,shadeB) {
 }
 
 function vane({paint},s,pivot,high) {
-  const {cloth,metal,light}=paint(pivot);
+  const {cloth}=paint(pivot);
   const rim=high?forewing:hindwing;
   const cx=high?.766:.562,cy=high?.353:-.339;
   const place=(x,y,c,offset=0)=>{
@@ -60,39 +61,6 @@ function vane({paint},s,pivot,high) {
     return [u,v,z,.047-.006*i,.038-.004*i,i%2?wine:night];
   });
   cloth.tube(night,border,5,{axis:[0,0,1]});
-  // Curved gold veins fan out from the leading edge. Irises and veins
-  // are inlaid on both sides of the flapping wings.
-  for(const front of sides){
-    const placeMark=(x,y,c)=>place(x,y,c,front*.038);
-    const dots=(r,c,z)=>Array.from({length:10},(_,j)=>{
-      const a=TAU*j/10;
-      return place(cx+Math.sin(a)*r,cy+Math.cos(a)*r*.951,c,front*z);
-    });
-    cloth.patch(night,[dots(.004,night,.016),dots(.127,wine,.021),dots(.164,moon,.021),
-      dots(.194,peach,.021)],{closed:true,flip:s*front<0});
-    moonMark(light,[cx,cy],.117,placeMark,gold,sun);
-    for(let j=0;j<6;j++){
-      const a=(j+.5)*TAU/6;
-      const x=cx+Math.sin(a)*.242,y=cy+Math.cos(a)*.224;
-      const w=j%3?.013:.019;
-      cloth.patch(moon,[
-        [placeMark(x-w,y,moon),placeMark(x,y-w*1.43,peach)],
-        [placeMark(x,y+w*1.43,white),placeMark(x+w,y,moon)],
-      ]);
-    }
-    for(const i of (high?[3,5,7,9,11,13,15]:[4,6,8,11,14,16])) {
-      const [x,y]=rim[i];
-      const point=(t,w,c)=>{
-        const ux=mix(cx,x,t),uy=mix(cy,y,t);
-        const angle=Math.atan2(y-cy,x-cx);
-        return place(ux-w*Math.sin(angle),uy+w*Math.cos(angle),c,front*.024);
-      };
-      const begin=high?.493:.514;
-      cloth.triangle(peach,point(begin,.002,wine),point(.838,.009,mauve),point(.828,-.008,peach));
-      metal.triangle(gold,point(.913,.017,moon),point(.883,-.019,moon),point(.856,.008,white));
-      cloth.triangle(cream,point(.846,.017,moon),point(.861,-.018,cream),point(.961,0,shell));
-    }
-  }
 }
 
 function sweep(q) {
@@ -189,27 +157,6 @@ function curls(rig) {
   for(const s of sides) {
     cloth.tube(wine,[[s*.104,.048,.242,.005],[s*.142,.049,.226,.013],
       [s*.18,.067,.208,.007],[s*.191,.084,.203,.002]],4);
-    for(let i=0;i<3;i++) {
-      lock(cloth,i===1?hair:white,[
-        [s*(.013+i*.043),.228,.176-i*.036,.054],[s*.062,.28,.161-i*.071,.071],
-        [s*.137,.247,.171-i*.062,.085],[s*(.208+i*.023),.171+i*.047,.149-i*.079,.079],
-        [s*(.267+i*.013),.094,.097-i*.101,.073],[s*.276,.021,.094-i*.106,.058],
-        [s*.248,-.032,.144-i*.113,.052],[s*.244,-.111,.129-i*.103,.048],
-        [s*.292,-.159,.117-i*.083,.043],[s*.307,-.211,.144-i*.071,.021],
-        [s*.283,-.241,.161-i*.063,.004],
-      ],{caps:false});
-    }
-    lock(cloth,shell,[
-      [s*.092,.212,.191,.043],[s*.178,.151,.171,.055],[s*.216,.072,.181,.031],
-      [s*.254,.006,.132,.032],[s*.219,-.058,.167,.021],[s*.196,-.114,.153,.002],
-    ]);
-    lock(cloth,0xc7acd9,[
-      [s*.041,.235,.193,.023],[s*.112,.203,.207,.027],[s*.174,.153,.17,.031],
-      [s*.19,.088,.191,.017],[s*.21,.047,.167,.011],[s*.187,.013,.161,.001],
-    ],{caps:false});
-    lock(cloth,white,[[s*.157,.206,.161,.019],[s*.223,.12,.159,.031],
-      [s*.201,.041,.191,.012],[s*.179,-.041,.187,.011],[s*.197,-.089,.187,.006],
-      [s*.24,-.087,.164,.001]],{caps:false});
     const plumes=fabricJoint(head,s>0?'ear_l':'ear_r',s*.204,-.064,.026);
     const tuft=paint(plumes).cloth;
     for(let i=0;i<4;i++) {
@@ -217,7 +164,6 @@ function curls(rig) {
       leaf(tuft,rim[Math.min(2,i)],[0,0,0],[s*(.184+i*.034),-.22+i*.069,-.016*i],
         .066,[s*.161,.461,1],.33);
     }
-    flower(rig,head,s*.237,.182,.179,.117,{palette:jasmine,pitch:-.452,yaw:s*.659});
     const antenna=joint(head,s>0?'feeler_l':'feeler_r',s*.114,.228,.087);
     const branch=paint(antenna);
     const bow=(t,u=0)=>[s*(.184*t+.134*t*t+u),.456*t-.116*t*t-u*.64,.063*t];
@@ -260,15 +206,6 @@ function curls(rig) {
       [x*1.183,-.574+t*.098,-.168,.059],[x*1.419,-.648+t*.157,-.244,.021],
       [x*1.264,-.57+t*.123,-.301,.002],
     ],{caps:false});
-  }
-  for(const s of sides) {
-    lock(locks,hair,[[s*.176,.113,-.081,.061],[s*.212,.016,-.188,.076],
-      [s*.126,-.076,-.219,.066],[s*.051,-.08,-.206,.051],[0,-.094,-.224,.023]]);
-    lock(locks,shell,[[s*.051,.14,-.077,.061],[s*.028,.023,-.161,.077],
-      [s*.064,-.073,-.234,.054],[s*.118,-.19,-.226,.051],[s*.164,-.264,-.207,.023]]);
-  }
-  for(let i=0;i<3;i++){
-    flower(rig,mane,(i-1)*.183,-.119-.076*Math.abs(i-1),-.258,.081,{palette:jasmine,yaw:Math.PI});
   }
   star(light,moon,.012,.144,.233,.021,.044);
   lock(cloth,shell,[[.116,.231,.157,.064],[.074,.267,.199,.07],[.027,.293,.204,.057],
@@ -458,7 +395,7 @@ function alight({body,pelvis,head,left,right},down) {
   guide(right.hand,beat,-.31,1.18,.352,.312,.197,.377);
 }
 
-export function moth(foe) {
+export function moth(foe,dungeon=false) {
   const rig=figure('vesper',foe,{hip:.993,span:.266,shoulder:.478,neck:.824,
     upper:.359,fore:.362,thigh:.408,shin:.419,ankle:.112,stance:.137,scale:1.026});
   rig.collapse=alight;
@@ -468,5 +405,8 @@ export function moth(foe) {
   silk(rig);
   spindle(rig);
   dance(rig);
-  return rig.finish();
+  mothRegalia(rig,dungeon);
+  const actor=rig.finish();
+  plum(actor.node);
+  return actor;
 }
