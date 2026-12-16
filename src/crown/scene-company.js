@@ -119,7 +119,8 @@ const offFace = (from,to) => Math.atan2(Math.sin(to-from), Math.cos(to-from));
 function stepActor(a,u,g,dt,reduced) {
   const motion=u.moving ? 1:0;
   const distance=Math.hypot(a.node.position.x-u.x,a.node.position.z-u.z);
-  const t=g.time;
+  // Keep short releases fluid between the simulation's fixed ticks.
+  const t=g.time+(g.remainder||0);
   if(u.hp<a.hp)a.hit=t;
   a.hp=u.hp;
   a.x=u.x;
