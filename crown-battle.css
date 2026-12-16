@@ -338,7 +338,7 @@
 }
 .rc-goods button small {display:block;font-size:14px;text-transform:none;letter-spacing:0;margin:2px 0 0;color:var(--sun)}
 .rc-goods .rc-poor small {color:var(--faint)}
-.rc-goods .rc-enamel,.rc-inspect .rc-enamel {flex:none;border:1px solid #ffc127;box-shadow:0 0 0 1px var(--ink)}
+.rc-goods .rc-enamel,.rc-inspect .rc-enamel {flex:none;box-shadow:0 0 0 1px #ffc127,0 0 0 2px var(--ink)}
 .rc-goods .rc-enamel {width:45px;height:45px}
 .rc-goods .rc-shop-pack {display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
 .rc-shop-pack>* {border:1px solid #52618b;background:#0e1030;color:#9daff3;box-shadow:inset 0 0 8px #000b;display:grid;place-items:center;min-height:42px}
@@ -350,8 +350,8 @@
 }
 .rc-product {display:flex;align-items:center;gap:12px}
 .rc-product .rc-enamel {
-  width:92px;height:92px;border:1px solid #ffe574;border-radius:6px;
-  box-shadow:0 0 0 1px #211128,0 0 0 2px #fc9115,0 2px 12px 2px #0008;margin:3px;
+  width:92px;height:92px;border-radius:6px;
+  box-shadow:0 0 0 1px #ffe574,0 0 0 2px #211128,0 0 0 3px #fc9115,0 2px 12px 2px #0008;margin:3px;
 }
 .rc-product h3 {margin:0;font:normal 24px/1.12 var(--serif)}
 .rc-inspect p {font-size:17px;margin:13px 0;color:#f2f6ff}
@@ -583,6 +583,9 @@
 }
 @media(pointer:coarse){
   .rc-hud kbd,.rc-help .rc-keys {display:none}
+  .rc-intro:not([hidden])~.rc-deck .rc-power:first-child i {
+    outline:2px solid #baff78;box-shadow:0 0 14px 2px #40ff74a6;
+  }
 }
 @media(min-width:1140px) {
   .rc-large .rc-hint,.rc-large .rc-track b,.rc-large .rc-time,.rc-large .rc-name span {font-size:17px}
@@ -590,10 +593,25 @@
   .rc-large .rc-speech {font-size:22px}
   .rc-large .rc-tooltip,.rc-large .rc-help {font-size:18px}
 }
-@media(max-height:510px) and (max-width:552px) {
+@media(max-height:510px) and (min-width:413px) and (max-width:552px) {
   .rc-hero .rc-face {display:none}
   .rc-deck {--tile:34px;gap:4px;padding:4px}
   .rc-pack {grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(3,1fr)}
   .rc-pack button {width:19px;height:19px}
   .rc-deck .rc-powers {gap:4px}
+}
+/* In a short portrait window a single shelf compresses the spell art
+   and wraps the level requirements, especially with all six slots full. */
+@media(max-height:510px) and (max-width:412px) {
+  .rc-deck {display:grid;gap:6px;padding:4px 5px}
+  .rc-deck .rc-powers {min-width:min(80vw,300px)}
+  .rc-deck:has(.rc-pack[hidden]) .rc-hero .rc-vitals {width:clamp(118px,43vw,159px)}
+  .rc-news {top:calc(var(--top) + 103px)}
+}
+@media(max-height:390px) and (max-width:412px) {
+  .rc-deck {--tile:34px;gap:4px}
+  .rc-hero .rc-face,.rc-name {display:none}
+  .rc-pack button {width:20px;height:20px}
+  .rc-hud .rc-shop {padding:2px 4px}
+  .rc-hud .rc-intro .rc-gold {padding:5px}
 }
