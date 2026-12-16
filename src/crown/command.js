@@ -101,7 +101,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   });
   const vitals=['health','mana','xp'].map(key=>({bar:q('.rc-'+key+' i'),label:q('.rc-'+key+' b')}));
   const ui = {hero:q('.rc-name strong'),level:q('.rc-hero .rc-face b'),mode:q('.rc-name span')};
-  face.insertAdjacentHTML('afterbegin',portrait(h.key));
+  face.insertAdjacentHTML('afterbegin',portrait(h.key,g.mission.eyes));
   write(ui.hero,captain);
   write(q('.rc-shop kbd'),label('build'));
   const follow='Follow '+captain+(touch?'':' · '+label('camera_center'));
@@ -205,22 +205,22 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     confirm=action;
     const stats=tally(h.kills,'kill')+' · '+tally(h.assists,'assist')+' · '+tally(h.deaths,'death');
     if (action) {
-      const restart=delve?'Restart room?':'Restart mission?', exit=delve?'Leave the room?':'Leave the battle?';
+      const restart=g.coast?'Restart this night?':delve?'Restart room?':'Restart mission?', exit=g.coast?'Return to camp?':delve?'Leave the room?':'Leave the battle?';
       modal.innerHTML=`<small>Battle paused</small><h2 id="rc-shop-title">${action==='retry'?restart:exit}</h2>
-        <p>${delve?'This room will reset. You keep everything you brought in.':'This attempt will end. Your completed missions stay saved.'}</p>
+        <p>${g.coast?'This night will reset. Buildings from previous nights are safe.':delve?'This room will reset. You keep everything you brought in.':'This attempt will end. Your completed missions stay saved.'}</p>
         <div class="rc-options"><button type="button" data-close>Go back</button>
-        <button type="button" class="rc-gold" data-option="confirm">${action==='retry'?'Restart':delve?'Leave room':'Leave battle'}</button></div>`;
+        <button type="button" class="rc-gold" data-option="confirm">${action==='retry'?'Restart':g.coast?'Return to camp':delve?'Leave room':'Leave battle'}</button></div>`;
     } else {
       modal.classList.add('rc-information');
       modal.innerHTML=`<div class="rc-notes">
-        <small>Battle paused · Mission ${g.mission.id} of 6</small><h2 id="rc-shop-title"></h2>
+        <small>Battle paused · ${g.coast?'Night '+g.mission.night:'Mission '+g.mission.id+' of 6'}</small><h2 id="rc-shop-title"></h2>
         <p class="rc-status"></p><p class="rc-tally">${stats} · ${h.earned} gold earned</p>
         <div class="rc-help">
           ${delve?'<p class="rc-tip"></p><p class="rc-ally-help"></p><p class="rc-rescue"></p>':''}
           ${blessings.length?'<details><summary>Spell upgrades · '+blessings.length+'</summary></details>':''}
           <p>${touch?'Tap':'Right-click'} to move or focus a foe. You attack nearby enemies automatically.</p>
           <p>Pick a spell, then aim on the field. ${touch?'Hold a spell or portrait for details.':'Right-click or press Esc to cancel.'}</p>
-          ${delve?'<p>Hide in low mist to break sight. Walk over loot to collect it. Gold and gear carry between rooms.</p>':
+          ${g.coast?'<p>Keep enemies outside the fire ring. Stand at the frog for two seconds. It repairs camp and summons Brineborn.</p>':delve?'<p>Hide in low mist to break sight. Walk over loot to collect it. Gold and gear carry between rooms.</p>':
             '<p>Hide in brush to break sight. Attacking reveals you. <span class="rc-passive"></span></p>'+
             '<p>Defenders return automatically up to your cap of '+g.cap+'. Spend gold at the shop between fights.</p>'}
           <p>Drag to look around. Give an order or select your portrait to follow again. ${touch?'Pinch':'Scroll'} to zoom.</p>
@@ -232,14 +232,14 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
           <button type="button" data-option="shop">Field shop</button>
           <button type="button" data-option="mute">${audio.muted?'Turn sound on':'Mute sound'}</button>
           <button type="button" data-option="retry">Restart</button>
-          <button type="button" data-option="exit">${delve?'Leave room':'Leave battle'}</button></div>`;
+          <button type="button" data-option="exit">${g.coast?'Return to camp':delve?'Leave room':'Leave battle'}</button></div>`;
       write(q('#rc-shop-title'),g.mission.title);
       write(q('.rc-status'),g.mission.objective);
       if (delve) {
         const a=g.companion;
         write(q('.rc-tip'),g.mission.tip || g.hint);
         write(q('.rc-ally-help'),a.name+' uses '+a.ability+' automatically. It '+a.detail[0].toLowerCase()+a.detail.slice(1));
-        write(q('.rc-rescue'),g.rescues ? 'Your companion can revive you once in this room.' : 'Last life. If you fall, retry this room.');
+        write(q('.rc-rescue'),g.rescues ? 'Your companion can revive you once per attempt.' : 'Last life. If you fall, try again.');
         for (const power of blessings) {
           const p=document.createElement('p');
           write(p,power.name+' · '+power.detail);

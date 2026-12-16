@@ -8,12 +8,12 @@ import { dress, mantle, rubyPlate, orchidPlate, collar, black, iron, gild, gilt,
 
 const indigo=0x7429d6, shadow=0x220c44, crimson=0xe11135;
 
-export function fen(dungeon,gesture) {
+export function fen(dungeon,gesture,eyes=0) {
   const rig=dress('sniper',{shirt:0x188335,hem:forest,bracer:0x61233a,trim:gold,scale:1.317,width:1.208});
   const {body,head,left,right,pelvis}=rig;
   greenMantle(rig);
   collar(rig,0x218738,clover,1.134,false);
-  fenFace(rig);
+  fenFace(rig,eyes);
   sunArmor(rig);
   rangerHood(rig);
   fletching(rig);
@@ -159,5 +159,5 @@ export function protagonist(unit,mission) {
     actor.node.scale.multiplyScalar(1.141);
     return {...actor,height:3.311};
   }
-  return fen(mission?.kind==='delve');
+  return fen(mission?.kind==='delve',undefined,mission?.eyes);
 }

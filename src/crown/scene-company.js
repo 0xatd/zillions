@@ -1,3 +1,4 @@
+import { wildlife } from './scene-wildlife.js';
 import { poseTime, windup } from './scene-timing.js';
 import * as THREE from 'three';
 import { rival } from './scene-opponents.js';
@@ -92,7 +93,7 @@ export function wagon(mission) {
 
 function makeActor(u,mission) {
   const leader=u.kind==='champion'||u.kind==='boss';
-  const actor=leader ? rival(u,mission) :
+  const actor=mission?.room==='coast'&&u.side ? wildlife(u.kind) : leader ? rival(u,mission) :
     u.kind==='hero'||u.kind==='companion' ? protagonist(u,mission) : u.kind==='wagon' ? wagon(mission) : infantry(u,mission);
   actor.surface=actor.node.children.find(m=>m.material?.name==='captain_cloth');
   actor.scale=actor.node.scale.clone();

@@ -4,7 +4,7 @@ import { signal, storyMix } from './command-audio.js';
 // skip, including a knock which has been scheduled but hasn't sounded yet.
 const notes=[146.83,220,261.63,329.63,293.66,220,174.61,164.81];
 const palettes={
-  gate:1,cells:.75,kiln:.89,crypt:1.33,sluice:1,choir:1.5,bridge:.89,warden:.667,dawn:1.12,
+  gate:1,cells:.75,kiln:.89,crypt:1.33,sluice:1,choir:1.5,bridge:.89,warden:.667,dawn:1.12,coast:.84,
 };
 
 export function scoreShot(ctx,bus,key,shot,index,at,music) {

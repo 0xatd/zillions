@@ -1,3 +1,4 @@
+import { fireside, spring, idol, campRadius } from './settlement.js';
 import { riverGate, RIVER_Z, RIVER_DEPTH, DECK_WIDTH } from './river.js';
 
 // North is screen up. Paint terrain and brush once, independently of the
@@ -31,7 +32,7 @@ function terrain(canvas,g,delve) {
 
   // Large blocks of color survive the shrink to 100px at laptop sizes.
   // Reserve the brightest greens and yellows for troops and objectives.
-  p.fillStyle=delve?'#414c7b':'#24644f';
+  p.fillStyle=g.coast?'#34634f':delve?'#414c7b':'#24644f';
   p.fillRect(0,0,WIDTH,HEIGHT);
   if (!delve) {
     for (let i=0;i<195;i++) {
@@ -102,7 +103,7 @@ export function drawMap(canvas,g,scene) {
   p.setTransform(1,0,0,1,0,0);
   p.drawImage(terrain(canvas,g,delve),0,0);
   p.scale(canvas.width/WIDTH,canvas.height/HEIGHT);
-  if (delve) {
+  if (delve && !g.coast) {
     for (const trap of g.traps) {
       p.strokeStyle='#fb8659';p.lineWidth=.65;
       p.beginPath();p.arc(trap.x,trap.z,trap.r,0,2*Math.PI);p.stroke();
@@ -112,6 +113,13 @@ export function drawMap(canvas,g,scene) {
     p.fillRect(exit.x-3,exit.z-2,6,4);
   }
   for (const s of g.structures) if (s.hp>0 || s.kind==='post') structure(p,s,delve);
+  if(g.coast) {
+    const c=g.coast;
+    circle(p,fireside.x,fireside.z,campRadius,'#fa9746');
+    diamond(p,idol.x,idol.z,3.4,'#aff26e');
+    circle(p,spring.x,spring.z,3,'#4bf0ff');
+    if(c.wood<g.total)for(const pile of c.piles)diamond(p,pile.x,pile.z,2.64,'#ffdc49');
+  }
   if (delve) for (const item of g.pickups) {
     const color=item.kind==='gold' ? '#ffd766' : item.kind==='key' ? '#fff2a1' : '#ff9cac';
     const r=item.kind==='key'?2:1.4;

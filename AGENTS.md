@@ -4,6 +4,8 @@ The player wants one expressive, sculpted fantasy game. This instruction superse
 
 First prove one character beside the environment in a playable scene. Compare the silhouette, proportions, face, equipment and gesture against the key art at normal gameplay size. If it depends on realistic anatomy, fine rendering, a painterly filter or a color grade to work, fix the shapes before producing a set. Keep that design through the menus, portraits, story, HUD, effects and playable models. This applies to future work and reviews, including work delegated to other agents.
 
+Fen has brown eyes through the wreck. The glow in the original key art belongs to his third dawn on Orosythos. Use the eye progression in `docs/art-direction.md` for every new depiction.
+
 Focus on desktop play. Leave existing phone support in place unless the task explicitly changes it. Run `node scripts/crown-style-review.mjs` and inspect the image before shipping visual work. Include the actual affected mode, in motion and at default zoom, in your review. A generated sheet or passing CI alone cannot establish a match. Record what you compared and any remaining differences in the PR.
 
 ## Iron Rain scenario style — 2026-11-27

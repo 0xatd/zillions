@@ -130,7 +130,7 @@ export const script = {
   },
   dawn:{
     title:'The Answer',place:'The copper coast · Orosythos',art:['voyage',0],
-    goal:'The escape is complete. A new run begins in the cells with another companion.',
+    goal:'Save the survivors of Highmere. At landfall, start a settlement or return to the cells with another companion.',
     shots:[
       'Bess answers. She’s stolen her sister’s pirate ship, the Magpie. By dawn the sixty-three and the freed prisoners are at sea.',
       'The prison fleet catches them off Orosythos. The longboat holds eight. Fen asks Rill to run her ship onto the reef. She puts his hands on the wheel.',
@@ -151,6 +151,10 @@ export const arc = [
 ];
 
 export function frame(key,i) {
+  if(key==='coast')return {file:'assets/crown/landfall.webp',x:100*(i%2),y:100*Math.floor(i/2),size:'204% 204%'};
+  // Earlier panels that show Fen's eyes use the pre-landfall model.
+  const before=['gate1','cells0','kiln1','kiln2','crypt1','sluice1','sluice2','choir0','bridge1'].indexOf(key+i);
+  if(before>=0)return {file:'assets/crown/before.webp',x:50*(before%3),y:50*Math.floor(before/3),size:'306% 306%'};
   const [plate,row]=key==='friends'?['door',2]:script[key].art;
   return {file:'assets/crown/'+plate+'.webp', x:50*i, y:50*row, size:key==='dawn'?'306% 102%':'306% 306%'};
 }

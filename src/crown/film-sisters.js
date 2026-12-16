@@ -53,13 +53,13 @@ function sistersFace(r,driver,smile) {
   if(smile)m.patch(0xffead4,[line(.001,.085,.265),line(.016,.09,.262)]);
 }
 
-export function sister(role) {
+export function sister(role,solemn=false) {
   const driver=role==='bess',captain=role==='captain';
   const base=driver?teal:captain?wine:0xd36214;
   const r=dress('rill',{shirt:base,hem:deep,trim:gold,scale:1.225});
   collar(r,base,gold,1.02,true);
   if(captain)mantle(r,{fabric:wine,shadow:deep,edge:gold,width:.59});
-  sistersFace(r,driver,captain);
+  sistersFace(r,driver,captain&&!solemn);
   r.head.scale.set(driver?1.036:1.133,driver?1.08:1.204,1.1);
   const {cloth:m,metal}=r.paint(r.head);
   const hair=driver?copper:0x351438;
