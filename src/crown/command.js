@@ -1,3 +1,4 @@
+import { KEY_GIFTS } from './sim-gear.js';
 import { stance } from './command-field.js';
 import { bannerName } from '../briarford.js';
 import { order, skills, POWERS } from './sim.js';
@@ -92,7 +93,6 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   const powers=[...root.querySelectorAll('.rc-power')].map((el,i)=>{
     const icon = el.querySelector('i');
     const spell=books[i];
-    if (spell?.empowered) el.classList.add('rc-empowered');
     icon.innerHTML = emblem(h.key,i);
     write(el.querySelector('kbd'),label(spell?'ability'+(i+1):'dodge'));
     const name=spell?.name || 'Dodge';
@@ -288,6 +288,8 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       const spell=books[i];
       title=spell?.name || 'Dodge';
       copy=spell?.detail || 'Roll toward a point to evade a hit.';
+      const gift=KEY_GIFTS[g.gift];
+      if (gift?.slot===i) copy+='\n'+gift.name+' · '+gift.detail;
       note=spell ? `${spell.aim==='self'?'Instant':'Aim on field'} · ${spell.mana} mana · ${spell.cooldown}s cooldown` : 'Aim on field · 6s cooldown';
       if (spell && h.level<spell.level) note='Level '+spell.level+' · '+note;
     } else if (button.dataset.slot!=null) {
@@ -352,12 +354,26 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     return true;
   }
   function pop(ev,type,text) {
-    if (ev.concealed || points.length>=18 || (reduced && type==='damage')) return;
+    if (ev.concealed || (reduced && type==='damage')) return;
+    // A single Thorn Rain can land, break a guard and catch the same
+    // target in the burst. Give that enemy one readable damage number.
+    if (ev.type==='hit') {
+      const same=points.find(p=>p.t===ev.t && p.target===ev.target);
+      if (same) {
+        same.amount+=ev.amount;
+        same.critical ||= ev.critical;
+        same.el.textContent=same.amount+(same.critical?'!':'');
+        if (same.critical) same.el.className='rc-pop rc-critical';
+        return;
+      }
+    }
+    if (points.length>=18) return;
     const u = g.units.find(unit => unit.id===ev.target);
     if (u?.hidden && u.side===1) return;
     const el=document.createElement('span');
     const point={el,u,x:ev.x,z:ev.z,height:type==='gold'?3.3:2,end:performance.now()+980};
     if (!place(point)) return;
+    if (ev.type==='hit') Object.assign(point,{t:ev.t,target:ev.target,amount:ev.amount,critical:ev.critical});
     el.className='rc-pop rc-'+type;
     el.textContent=text;
     if (type==='gold') el.insertAdjacentHTML('beforeend',sigil('coin'));
@@ -383,7 +399,8 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
         pop(ev,'gold',ev.text);
       } else if (ev.type==='hit' && ev.source===h.id && ev.amount) {
         pop(ev,ev.critical?'critical':'damage',Math.round(ev.amount)+(ev.critical?'!':''));
-      } else if (ev.type==='down') {
+      } else if (ev.type==='nova' && ev.amount) pop(ev,'gold','+'+Math.ceil(ev.amount));
+      else if (ev.type==='down') {
         killer=ev.text;
         input.cancel();
       } else if (ev.type==='respawn') {
@@ -394,6 +411,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
         tell('Level '+h.level+(spell?' · '+(touch ? '' : label('ability'+h.level)+'  ')+spell.name:''),3);
       } else if (ev.type==='pickup') {
         if (ev.kind==='gold') pop(ev,'gold','+'+ev.amount);
+        else if (ev.gift) tell(ev.text,4,4);
         else tell(ev.text);
       } else if (ev.type==='ally') tell(ev.text,1,1.4);
       else if (['streak','breach','boss','capture','saved','notice','use'].includes(ev.type)) tell(ev.text);
@@ -458,6 +476,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       const cd=spell ? h.cd[i] : h.dodgeCd;
       const busy=cd>0;
       const active=input.arm && (i===4 ? input.arm.type==='dodge' : input.arm.slot===i);
+      el.classList.toggle('rc-empowered',!!spell?.empowered || KEY_GIFTS[g.gift]?.slot===i);
       el.classList.toggle('rc-locked',!!locked || dead);
       el.classList.toggle('rc-dry',!!spell && !locked && h.mana<spell.mana);
       el.classList.toggle('rc-armed',!!active);

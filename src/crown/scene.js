@@ -15,10 +15,10 @@ const overview=new THREE.Vector3(-.174,1.041,1).normalize();
 // Orthographic projection keeps attack ranges and mouse travel independent
 // of which side of the river the player sees. Every public point is CSS
 // pixels relative to the client viewport, including during camera motion.
-export function campaignView(camera,defend=false,delve=false) {
+export function campaignView(camera,defend=false,delve=false,lockup=false) {
   const at=new THREE.Vector3(), where=new THREE.Vector3();
   const unit=new THREE.Vector3(), ray=new THREE.Vector3();
-  let detached=false, ready=false, factor=defend ? .926:delve ? .693:1, height, rect;
+  let detached=false, ready=false, factor=defend ? .926:lockup ? .82:delve ? .693:1, height, rect;
   function resize(bounds) {
     rect=bounds;
     const aspect=rect.width/rect.height;
@@ -42,7 +42,7 @@ export function campaignView(camera,defend=false,delve=false) {
     at.set(clamp(x,2,78),0,clamp(z,3,61));
     pose();
   }
-  function update(hero,dt,reduced) {
+  function update(hero,dt,reduced,jailer) {
     if (detached)return;
     where.set(hero.x,0,hero.z);
     // Looking past the gate reveals the incoming ranks above the wall
@@ -51,7 +51,13 @@ export function campaignView(camera,defend=false,delve=false) {
     const room=clamp((rect.height-610)/130,0,1);
     const climb=delve&&rect.height<500 ? .093:.031;
     const min=rect.width<rect.height ? .026 : .066+climb*extra;
-    const ahead=height*(min+room*(.114-min+.115*extra));
+    let ahead=height*(min+room*(.114-min+.115*extra));
+    if(jailer && rect.height>=620) {
+      // Frame the entire warning without detaching or pushing Fen
+      // under the command deck. Keep a manual camera untouched.
+      const offset=(hero.z-jailer.z)*overview.z+(hero.x-jailer.x)*overview.x;
+      ahead=clamp(offset*.57+.9,-height*.18,height*.274);
+    }
     where.z-=ahead;
     where.x+=ahead*.174;
     at.lerp(where,(reduced||!ready)?1:1-Math.exp(-dt*10.8));
@@ -160,7 +166,7 @@ export function createScene(canvas,g,paint={}) {
   const world=new THREE.Scene();
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.5,160);
   const delve=g.mission.kind==='delve';
-  const view=campaignView(camera,g.mission.kind==='hold',delve);
+  const view=campaignView(camera,g.mission.kind==='hold',delve,g.room==='cells');
   const palette=delve?prisonTheme(g.room):seasonFor(g.mission);
   const lights=[];
   world.background=new THREE.Color(palette.haze);
@@ -218,7 +224,9 @@ export function createScene(canvas,g,paint={}) {
     render(state,dt) {
       if(ended || !view.rect)return;
       const calm=reduced.matches;
-      view.update(state.hero,dt,calm);
+      const duel=state.room==='cells' && state.units.find(u=>u.jailer && u.hp && !u.hidden &&
+        Math.hypot(state.hero.x-u.x,state.hero.z-u.z)<14);
+      view.update(state.hero,dt,calm,duel);
       sun.target.position.copy(view.at);
       sun.position.set(view.at.x-27,36,view.at.z-31);
       if(!calm)weather+=Math.min(.1,dt);

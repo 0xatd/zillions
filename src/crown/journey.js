@@ -1,5 +1,5 @@
 import { script, paths, companions } from './chronicle.js';
-import { savedItems, POWERS } from './sim-gear.js';
+import { savedItems, KEY_GIFTS, POWERS } from './sim-gear.js';
 import { voices } from './voices.js';
 
 export const difficulties={Story:.8,Standard:1,Veteran:1.17};
@@ -65,7 +65,7 @@ export function missionSetup(j) {
     objective:info.goal,flavor:info.shots[0],tip:info.tip,beats:voices(key,companions[j.companion]),
   },{
     seed:first?63374:(j.seed+83*id)>>>0,difficulty:difficulties[j.level],hero:'sniper',
-    companion:j.companion,powers:j.powers,carry:j.carry,
+    companion:j.companion,powers:j.powers,carry:j.carry,gift:j.gift,
   }];
 }
 function report(g) {
@@ -78,6 +78,7 @@ export function record(j,g) {
   // The escape has its own level and purse. Fen keeps his pack at the gate.
   next.carry={items:savedItems(items)};
   if(j.records.length) Object.assign(next.carry,{level,xp,gold});
+  if (g.room==='cells' && g.gift) next.gift=g.gift;
   if(next.records.length===paths.length) next.escapes++;
   else if(paths[next.records.length].length===1) next.route=[...j.route,paths[next.records.length][0]];
   return next;
@@ -98,6 +99,7 @@ export function readJourney(value) {
   if (n<paths.length && paths[n].length===1 && value.route.length===n) return null;
   if (!value.route.every((key,i)=>paths[i]?.includes(key))) return null;
   j.route=[...value.route];
+  if(n>=2 && typeof value.gift==='string' && Object.hasOwn(KEY_GIFTS,value.gift)) j.gift=value.gift;
   for (const r of value.records) {
     if (!r || typeof r!=='object') return null;
     j.records.push({kills:score(r.kills),deaths:score(r.deaths),time:score(r.time),gold:score(r.gold)});

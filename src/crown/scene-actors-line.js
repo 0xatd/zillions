@@ -1,3 +1,4 @@
+import { beast } from './scene-actors-beasts.js';
 import * as THREE from 'three';
 import { drownedFace, drownedColors } from './scene-actors-drowned.js';
 import { ease } from '../captains/rig.js';
@@ -6,16 +7,16 @@ import { fabricJoint, joint, shade, sides, TAU, workshop } from '../captains/scu
 // All articulated pieces of a rank soldier deform into one indexed
 // surface. The second pass through the same buffer is the occlusion cue.
 const night=0x161632, strap=0x5e2634, gilt=0xff9718;
-const silver=0xc2d6d6, light=0xffdfa0, spray=shade(0x63e5ed,2.5);
+const silver=0xc2d6d6, light=0xffdfa0;
 const city={iron:0x253674,steel:0x699dea,edge:0xddeaff,cloth:0x1152cf,hem:0x15b8ff,trim:0xffb920};
-const stature={guard:.92,archer:.91,scout:.889,raider:.988,mage:1.05,brute:1.245};
+const stature={guard:.92,archer:.91,raider:1.074};
 
-function tabard(m,p,long) {
+function tabard(m,p) {
   const seam=(pt,a,i)=>{
     if (i<3) pt[1]+=.111*Math.abs(Math.sin(a))-.059*Math.cos(3*a);
   };
   m.stack(p.cloth,[
-    [long?-.466:-.318,.374,.284,0,0,p.iron],[-.292,.354,.277,0,0,p.trim],
+    [-.318,.374,.284,0,0,p.iron],[-.292,.354,.277,0,0,p.trim],
     [-.263,.341,.268],[-.05,.247,.178],[.09,.211,.161],
   ],10,{warp:seam});
   m.stack(p.steel,[
@@ -125,29 +126,13 @@ function badge(m,p,kind,side) {
       [0,0,.034,.043,.03,strap],[0,.222,.129,.048],[0,.514,.062,.041],[0,.732,-.117,.014,.016,light]],6);
     return;
   }
-  if (kind==='mage') {
-    if(side>0)return m.oval(spray,0,.157,.084,.103,.119,.1,6,4);
-    m.stack(gilt,[[-.715,.032],[-.592,.039,0.04,0,0,night],[.688,.041],[.738,.104]],6);
-    for(const s of sides)m.tube(p.trim,[[0,.603,0,.051],[s*.17,.81,.023,.055],
-      [s*.14,1.019,0,.034],[s*.092,1.173,-.068,.006,.012,light]],5);
-    m.oval(spray,0,.923,0,.107,.17,.107,6,4);
-  } else if(kind==='brute') {
-    if(side>0) {
-      m.stack(p.iron,[[-.142,.154],[.033,.163,.162,0,0,p.steel],[.143,.148,.155,0,0,p.trim]],7);
-      for(const s of [-1,0,1])m.tube(p.iron,[[s*.088,.003,.089,.058],
-        [s*.09,-.067,.164,.047,.041,p.steel],[s*.097,-.222,.225,.007,.009,p.edge]],5);
-      return;
-    }
-    m.stack(p.iron,[[-.324,.053],[-.247,.081,undefined,0,0,p.trim],[.43,.072],[.458,.125],
-      [.538,.228,.202,0,0,p.trim],[.785,.236,.214],[.844,.227,.207,0,0,p.edge],[.888,.091]],7);
-    for(const s of sides)m.tube(p.steel,[[s*.166,.662,0,.139],[s*.339,.765,0,.013,.011,p.edge]],5);
-  } else if(kind==='guard') {
+  if(kind==='guard') {
     m.tube(strap,[[0,-.773,0,.043],[0,.729,0,.042,.044,p.trim],[0,.857,0,.052]],5);
     m.stack(silver,[[.773,.03],[.948,.133,.047],[1.298,.004,.004]],5,
       {warp(pt,a){if(Math.cos(a)>.5)pt[3]=light;}});
     m.patch(p.cloth,[[[0,.566,0],[0,.428,-.441]],[[0,.764,0],[0,.667,-.516,p.hem]]]);
   } else {
-    const length=kind==='scout'?.59:.92;
+    const length=.92;
     m.tube(gilt,[[-.104,.19,0,.014],[.015,.178,0,.046],[.133,.141,.034,.014]],4);
     m.tube(p.steel,[[0,-.21,0,.039],[0,.164,0,.061,.056,p.trim],
       [-.034*side,.334,.04,.122,.043,p.edge],[0,length*.8,.087,.098,.041],
@@ -206,21 +191,31 @@ function bowstring(paint,right,left) {
 
 export function infantry(u,mission) {
   const kind=u.kind, foe=!!u.side;
-  const mage=kind==='mage', giant=kind==='brute', swift=kind==='scout', bow=kind==='archer';
+  const bow=kind==='archer';
   const p=foe?drownedColors(mission,kind):city;
+  if (foe && ['scout','brute','mage'].includes(kind)) return beast(kind,p,march);
   const node=new THREE.Group();
   node.name='company-'+kind;
   const {paint,bind}=workshop(node);
   const skin=part=>paint(part).cloth;
   const trunk=joint(node,'chest');
   const head=joint(trunk,'head',0,foe?.809:.774,foe?.119:.081);
-  head.scale.setScalar(swift?1.17:giant?.984:1.068);
+  head.scale.setScalar(1.068);
   const hem=fabricJoint(trunk,'cloak',0,.488,-.129);
-  const span=giant?.492:swift?.307:.362;
-  trunk.scale.x=giant?1.287:swift?.888:1.067;
-  tabard(skin(trunk),p,mage);
-  colors(skin(hem),p,giant?.593:mage?.47:.394,mage?1.35:swift?.784:.982,foe);
-  if(foe)drownedFace(skin(head),p,kind);
+  const span=.362;
+  trunk.scale.x=1.067;
+  tabard(skin(trunk),p);
+  colors(skin(hem),p,.394,.982,foe);
+  if(foe) {
+    // A broken ship's pennant rises above the wedge of shields.
+    drownedFace(skin(head),p,kind);
+    const crest=skin(head);
+    crest.tube(p.trim,[[0,.196,.124,.093],[0,.453,.069,.102],[0,.492,.034,.057]],6);
+    crest.tube(0xc11c40,[[0,.405,.055,.108],[0,.563,-.016,.141,.131,0xff5941],
+      [0,.651,-.267,.17,.154],[0,.511,-.531,.126,.122],[0,.281,-.677,.059,.063,0xff7834]],6);
+    crest.tube(0xeb2a32,[[0,.592,-.217,.106],[-.104,.596,-.491,.089],
+      [-.198,.534,-.746,.012,.018,0xff9448]],5);
+  }
   else visor(skin(head),p,kind);
   if (bow) {
     const casework=skin(trunk);
@@ -234,20 +229,21 @@ export function infantry(u,mission) {
     const hand=joint(fore,'hand',0,-.306,0);
     const arm=skin(shoulder), bracer=skin(fore);
     arm.stack(p.iron,[[-.342,.083],[-.195,.114],[-.106,.142],[.022,.101]],6);
-    const w=giant?.314:swift?.159:bow?.216:.244;
+    const w=bow?.216:.244;
     arm.stack(p.steel,[[-.194,w*.833,undefined,0,0,p.iron],[-.138,w,undefined,0,0,p.trim],
       [-.083,w*1.071,undefined,0,0,p.edge],[.032,w],[.14,w*.686],[.198,.044]],7,
       {flat:true,warp(pt,a){pt[1]-=.071*s*Math.sin(a);}});
-    if (giant || (foe && !mage)) {
+    if (foe) {
       arm.tube(p.steel,[[s*.059,-.076,0,.128],[s*w,.082,-.008,.092,.113,p.trim],
-        [s*w*1.496,giant?.338:.283,-.122,.012,.005,p.edge]],5);
+        [s*w*1.496,.283,-.122,.012,.005,p.edge]],5);
     }
     bracer.stack(p.iron,[[-.306,.079],[-.255,.098,undefined,0,0,p.trim],[-.107,.124],
       [-.063,.131,undefined,0,0,p.steel],[-.008,.089]],6);
     skin(hand).oval(foe?p.skin:strap,0,-.009,0,.127,.132,.144,6,3);
+    if(foe && s>0)hand.scale.setScalar(1.34);
     badge(skin(hand),p,kind,s);
 
-    const hip=joint(node,'hip',s*(giant?.251:.173),.858,0);
+    const hip=joint(node,'hip',s*.173,.858,0);
     const knee=joint(hip,'knee',0,-.394,0);
     const foot=joint(knee,'foot',0,-.361,0);
     skin(hip).stack(night,[[-.401,.103],[-.237,.134],[.029,.139]],6);
@@ -260,7 +256,7 @@ export function infantry(u,mission) {
   const scale=stature[kind]||1;
   node.scale.setScalar(scale);
   const bake=bind();
-  const pace=swift?1.51:giant?1.896:1.711;
+  const pace=1.711;
   const strideLength=pace*scale;
   const spear=kind==='guard';
 
@@ -277,23 +273,22 @@ export function infantry(u,mission) {
     const strike=weight*(over+ease(.093,.862,recovery));
     const arc=weight*ease(1,.64,recovery)*ease(0,.654,recovery);
     const loose=bow?weight*Math.max(ease(0,.838,charge),ease(.083,.894,recovery)):0;
-    const tilt=(swift?.314:giant?.153:.058)+.146*run+.021*breath-.236*hit;
+    const tilt=.058+.146*run+.021*breath-.236*hit;
     const height=.822+breath*.015-(.047+.038*Math.cos(2*stride))*run-.034*strike;
-    const hover=mage?.137+.041*breath+.093*castUp:0;
-    const lean=bow?-.073:mage?-.142*castUp:-.116*draw+.261*strike+.139*arc;
+    const lean=bow?-.073:-.116*draw+.261*strike+.139*arc;
     const twist=bow?-.334-.468*loose:.319*draw-.463*strike-.204*arc;
-    trunk.position.set(.044*sway,height+hover,.094*strike);
+    trunk.position.set(.044*sway,height,.094*strike);
     trunk.rotation.set(tilt+lean,.142*sway+.078*breath+twist,-.044*sway);
     head.rotation.set((foe?-.377:-.194)-.916*(lean+tilt)+.058*breath,-.715*trunk.rotation.y,.075*sway);
     hem.rotation.set(.155+.337*run+.081*Math.sin(t*3.4)*damp,.14*sway,.092*breath);
     for(const limb of limbs) {
       const {s,shoulder,fore,hand}=limb;
-      march(limb,phase,run,pace,height,hover);
+      march(limb,phase,run,pace,height,0);
       const leading=s<0, shield=!leading&&(spear||kind==='raider');
-      const lift=bow?(leading?.231:.935)*loose:mage?(.458+.362*s)*castUp:
-        leading?draw*(giant?1.412:.983)+strike*.91:swift?.474*draw:0;
+      const lift=bow?(leading?.231:.935)*loose:
+        leading?draw*.983+strike*.91:0;
       const carry=run*.067+.075*breath;
-      const flare=(giant||swift?.376:.171)+.012*breath;
+      const flare=.171+.012*breath;
       shoulder.rotation.set(-.167+.333*s*sway-lift-.24*castUp+carry,
         s*.11+(leading?.596*strike:0),s*(flare+.341*draw));
       fore.rotation.x=-1.291+.151*run-.14*breath+
@@ -302,19 +297,17 @@ export function infantry(u,mission) {
         grip(hand,trunk,shoulder,fore,-.294-.082*run,.214+.312*strike,-.063+.098*sway);
       } else if (bow) {
         grip(hand,trunk,shoulder,fore,.191-.27*loose,.242-.141*loose,-.511+.283*loose);
-      } else if (mage) {
-        grip(hand,trunk,shoulder,fore,.043+.258*castUp-.085*breath,.06,.284+.176*castUp);
       } else {
         const swing=leading?strike:0;
-        const pitch=(swift?.729:giant?.231:.157)+(spear?1.346:1.527)*swing
+        const pitch=.157+(spear?1.346:1.527)*swing
           +(leading?.264*arc-(spear?.39:1.286)*draw:.041*sway);
         const yaw=(leading?.341:-.267)+.147*sway;
-        const roll=(swift?.769:giant?.397:.219)*-s+(leading?.34*draw-.25*arc:0);
+        const roll=.219*-s+(leading?.34*draw-.25*arc:0);
         grip(hand,trunk,shoulder,fore,pitch,yaw,roll);
       }
     }
     if(pull)pull(ease(0,.873,charge));
     bake();
   }
-  return {node,pose,strideLength,height:(mage?2.732:foe?2.314:2.182)*scale};
+  return {node,pose,strideLength,height:(foe?2.635:2.182)*scale};
 }

@@ -1,3 +1,4 @@
+import { jailerMarks } from './scene-jailers.js';
 import { poseTime, attackPhase } from './scene-timing.js';
 import { attention, brackets, cadence, healthBars } from './scene-target.js';
 import { rangerSpells } from './scene-spells.js';
@@ -442,6 +443,30 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
     const age=now-e.t, target=cast.living.get(e.target);
     if(target?.node.visible===false)return;
     const pt=project(e.x,e.z);
+    if (e.type==='block' && age<.38) {
+      ctx.globalAlpha=1-age/.38;
+      ring(pt,1.2,gold,3,gold+'55');
+      ctx.globalAlpha=1;
+      return;
+    }
+    if (e.type==='pounce' && !calm && age<.55) {
+      const u=g.units.find(v=>v.id===e.source);
+      if (!u?.pounce)return;
+      const end=project(u.x,u.z,.72);
+      ctx.globalAlpha=1-age/.55;
+      stroke(project(e.x,e.z,.74),end,'#acf7569a',3);
+      ctx.globalAlpha=1;
+      return;
+    }
+    if (e.type==='ricochet' && age<.31) {
+      const a=project(e.fromX,e.fromZ,1.1),b=project(e.x,e.z,1.1);
+      ctx.globalAlpha=1-age/.31;
+      stroke(a,b,'#48dcbc88',calm?3:7);
+      stroke(a,b,'#e7ff95',2);
+      ctx.globalAlpha=1;
+      if(!calm)disc(spark,b,p,1-age/.31);
+      return;
+    }
     if (e.type==='attack') {
       const f=attackPhase(e,g.hero,age);
       if(f<0 || f>=1 || cast.living.get(e.source)?.node.visible===false)return;
@@ -542,8 +567,9 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       watchfires(t,calm);
       if(palette.prison)prisonMarks(g,t,calm);
       objectives(g,t);
-      rangeMarks(api,g);
       while(active.length&&now-active[0].t>.9)active.shift();
+      if(g.room==='cells'||g.gift==='toll')jailerMarks(ctx,view,g,active,now,calm);
+      rangeMarks(api,g);
       for(const e of active)impact(e,g,calm);
       troops(api,g,t);
       placeBars();

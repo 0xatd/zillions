@@ -156,10 +156,12 @@ function gaoler() {
   return {...rig.finish(),height:6.338};
 }
 
-function revenant(king,mission) {
-  const p=drownedColors(mission,'champion'), pale=0x93f7ff;
+function revenant(king,mission,jailer) {
+  const p={...drownedColors(mission,'champion')}, pale=0x93f7ff;
+  if(jailer==='chain')Object.assign(p,{cloth:0x791942,hem:0xe54628,steel:0x9e482e,edge:0xffb951,trim:gilt});
+  if(jailer==='toll')Object.assign(p,{cloth:0x281050,hem:0x822ada,edge:0xe6b4ff,trim:gilt});
   const rig=dress('drowned',{foe:true,heavy:true,shirt:p.steel,hem:p.cloth,bracer:p.iron,
-    trim:p.trim,width:1.41,scale:king?1.782:1.328});
+    trim:p.trim,width:1.41,scale:king?1.782:jailer?1.56:1.328});
   const {body,head,right,left}=rig;
   mantle(rig,{fabric:p.hem,shadow:p.cloth,edge:p.trim,width:.906,length:1.42,split:.47});
   collar(rig,p.cloth,p.hem,1.22,false);
@@ -182,6 +184,26 @@ function revenant(king,mission) {
       [.371*Math.sin(a),.417,.346*Math.cos(a),.089,.074,bronze],
       [.481*Math.sin(a),i%2?.637:.878,.445*Math.cos(a),.012,.011,pale]],5);
   }
+  if(jailer) {
+    const weight=joint(left.hand,'jailer-'+jailer,0,.06,0);
+    chains(rig,weight);
+    const brass=rig.paint(weight).metal;
+    if(jailer==='toll') {
+      brass.stack(sunGold,[[-.91,.43],[-.86,.43,undefined,0,0,sunglow],[-.72,.306],
+        [-.455,.244,undefined,0,0,amber],[-.359,.17],[-.326,.055]],12);
+      brass.oval(gilt,0,-.962,0,.108,.133,.108);
+      for(const s of sides)m.tube(gilt,[[s*.192,.145,0,.086],[s*.328,.367,.021,.089],
+        [s*.28,.58,.065,.023,.014,pale]],6);
+    } else {
+      // Oversized warded key suspended from the Turnkey’s fist.
+      brass.stack(gilt,[[-1.085,.086],[-1.02,.108],[-.5,.071],[-.416,.124]],8);
+      for(const y of [-.972,-.778])brass.tube(gilt,[[0,y,0,.074],[.276,y,0,.075]],5);
+    }
+    rig.before.push(q=>{
+      weight.rotation.z=.14*q.walk-.26*q.spell+.47*q.strike;
+      weight.rotation.x=-.46*q.spell+.28*q.strike;
+    });
+  }
   const hook=rig.paint(right.hand).metal;
   hook.stack(p.iron,[[-.566,.053],[-.491,.068,undefined,0,0,gilt],[.656,.053],[.723,.064]],7);
   for(const s of sides) hook.tube(p.steel,[[0,.558,0,.115,.112,bronze],[s*.19,.668,0,.162,.084],
@@ -196,7 +218,7 @@ function revenant(king,mission) {
       .429-.331*rear+.41*q.strike,-.125-.95*rear+1.341*q.strike,-.134,.354*rear);
     reach(left.hand,.517+.146*q.spell,1.065-.091*q.walk+.391*q.spell,.499+.103*q.strike,.39,-.235,0);
   });
-  return {...rig.finish(),height:king?4.78:3.57};
+  return {...rig.finish(),height:king?4.78:jailer?4.45:3.57};
 }
 
 const costumes={
@@ -207,7 +229,7 @@ const costumes={
 };
 
 export function rival(u,mission) {
-  if (u.kind==='champion') return revenant(false,mission);
+  if (u.kind==='champion') return revenant(false,mission,u.jailer);
   if (mission?.kind==='delve') return gaoler();
   if (!costumes[mission?.id]) return revenant(true,mission);
   const [key,dress]=costumes[mission.id];
