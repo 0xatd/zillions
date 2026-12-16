@@ -260,13 +260,15 @@ export function ranger(foe) {
     }
     left.elbow.set(.514+.19*leap,-.941+.21*leap,-.327-.454*leap);
     right.elbow.set(-1.062,-.526+.481*aim,-.159);
+    // Cant the bow clear of the sun on his shoulder until the elbow rises.
+    const carry=(1-ease(.009,.46,aim))*(1-q.triumph)*(1-leap);
     reach(left.hand,
-      mix(.417+.036*step,-.168,aim)-.137*rise+.151*leap+.047*flinch,
+      .069*carry+mix(.417+.036*step,-.168,aim)-.137*rise+.151*leap+.047*flinch,
       mix(1.087+.028*breath-.083*walk-.053*stride,1.47,aim)+(.276-.039*step)*rain+.061*kick-.184*leap+.23*spring-.073*flinch,
-      mix(.46+.03*step-.076*stride,.784,aim)+.044*rise-.037*kick-.149*rain-.187*leap-.074*flinch,
-      .074-.145*walk*(1-aim)-.153*aim-.208*rain-.322*leap-.143*kick+.118*trail,
-      .662-.636*aim+.294*leap+.137*trail,
-      -.633+.251*aim+(.117*walk-.212*step)*(1-aim)-.624*leap-.291*flinch-.107*kick-.211*trail);
+      .146*carry+mix(.46+.03*step-.076*stride,.784,aim)+.044*rise-.037*kick-.149*rain-.187*leap-.074*flinch,
+      .347*carry+.074+.213*rise*(1-leap)-.145*walk*(1-aim)-.153*aim-.208*rain-.322*leap-.143*kick+.118*trail,
+      -.772*carry+.662-.636*aim+.294*leap+.137*trail,
+      -.132*carry-.633+.251*aim+(.117*walk-.212*step)*(1-aim)-.624*leap-.291*flinch-.107*kick-.211*trail);
     reach(right.hand,
       mix(-.198+.024*walk,-.138,aim)+.108*rise-.143*kick-.176*trail-.212*leap+.055*flinch,
       mix(1.051+.129*stride+.051*walk,1.551,aim)+.057*rain+.034*kick+.051*trail+.048*leap+.168*spring+.179*flinch,

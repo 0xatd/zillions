@@ -41,11 +41,12 @@ function fen(dungeon) {
     }
     left.elbow.set(.47,-.943,-.429);
     right.elbow.set(-1.134,-.411+.366*focus,-.178);
+    const carry=(1-ease(.14,.74,focus))*(1-guard)*(1-roll);
     reach(left.hand,mix(.549,-.146,focus)+.177*guard,
       1.107+.03*q.breath-.095*q.walk+.524*focus+.289*rain+.337*guard-.135*roll+.284*leap,
       .649+.188*focus-.125*rain-.047*roll+.083*snap,
-      .072-.139*q.walk-.16*focus-.238*rain-.4*roll,
-      .593-.59*focus,-.773+.432*focus-.464*roll+.244*snap);
+      .246*carry+.072-.139*q.walk-.16*focus-.238*rain-.4*roll,
+      -.771*carry+.593-.59*focus,-.773+.432*focus-.464*roll+.244*snap);
     reach(right.hand,-.249-.039*q.walk+.138*focus-.352*roll-.283*guard,
       1.178+.132*q.walk+.553*focus+.104*snap+.396*guard+.242*leap,
       .437-.163*focus-.241*snap-.187*roll,

@@ -15,7 +15,7 @@ function captain(rig) {
   head.position.set(0,.888,.04);
   head.scale.multiplyScalar(.913);
   for(const s of sides) {
-    rubyPlate(rig,s);
+    rubyPlate(rig,s,s>0);
     // Preserve the team-colored visor gleam on the uncovered face.
     const eye=head.getObjectByName(s>0?'eye_l':'eye_r');
     const glint=joint(eye,s>0?'visor_l':'visor_r');

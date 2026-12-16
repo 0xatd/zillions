@@ -110,10 +110,13 @@ export function plates(rig,base,trim,w=.276) {
   }
 }
 
-export function rubyPlate(rig,s) {
+export function rubyPlate(rig,s,heater=false) {
   const red=0xc30336;
   const plate=joint(rig.body,'ruby-pauldron',s*.518,.536,.016,0,0,-s*.264);
-  rig.before.push(({down})=>plate.position.z=.016+.068*ease(.49,.81,down));
+  // A shallower guard on the shield side lets the heater slide up
+  // over his shoulder on the run without catching the ruby.
+  if(heater)plate.scale.set(.934,1,.704);
+  rig.before.push(({down})=>plate.position.z=(heater?-.046:.016)+.068*ease(.49,.81,down));
   const {metal:m}=rig.paint(plate);
   m.stack(red,[[-.299,.374,.349,0,0,0x511332],[-.27,.461,.404,0,0,amber],
     [-.167,.471,.418,0,0,gold],[-.122,.443,.401,0,0,light],
