@@ -54,6 +54,21 @@ async function select(page, key, touch) {
 }
 try {
   const [host,guest] = await Promise.all([client(false),client(true)]);
+  // Title invites are a shortcut. Both exits must close the lobby and
+  // return keyboard and gamepad focus to the same button, even on a replay.
+  for (const returning of [false, true]) {
+    await host.evaluate(done => { __app.profile.quickSetupDone = done; }, returning);
+    if (returning) await host.keyboard.press('Enter');
+    else await host.click('#a-friends');
+    await host.waitForSelector('#s-back');
+    assert.ok(await host.evaluate(() => __app.ui._shareLive && __app._tab.ownsLease()));
+    if (returning) await host.click('#s-back');
+    else await host.keyboard.press('Escape');
+    assert.ok(await host.isVisible('#a-friends.is-focus:focus'));
+    assert.ok(await host.evaluate(() => !__app.ui._shareLive && !__app._shareLobby
+      && !__app._tab.ownsLease() && !new URLSearchParams(location.search).has('coop')));
+  }
+  await host.evaluate(() => { __app.profile.quickSetupDone = false; });
   await host.click('#a-friends');
   await host.click('[data-invite-side=opponents]');
   const link = await host.locator('#share-url').inputValue();

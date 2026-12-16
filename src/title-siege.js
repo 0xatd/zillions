@@ -67,10 +67,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
     q('#a-objective').textContent = classic
       ? 'Break twelve fronts to face the Regent, or choose Team battle to fight rival Keeps.'
       : 'You control one hero. Lead your troops to destroy the enemy Keep.';
-    for (const btn of ui.root.querySelectorAll('#screen-account .is-focus')) btn.classList.remove('is-focus');
-    const play = q(classic ? '#a-solo' : '#a-guided');
-    play.classList.add('is-focus');
-    play.focus({ preventScroll:true });
+    ui.focusTitleButton(classic ? '#a-solo' : '#a-guided');
     showHero();
   }
   q('#a-front').onclick = () => choose(false);
@@ -101,6 +98,11 @@ export function bindSiegeTitle(ui, roster, portraits) {
     ui._chooseDifficulty((restore && ui.lastScenarioDifficulty()) || diff);
     return true;
   }
+  async function invite() {
+    await ui.cb.onShareInvite?.();
+    // Custom Games initializes the match but isn't a stop on this shortcut.
+    if (ui._shareLive && ui._lastScreen === 'setup') ui.nav.push('setup', { titleInvite:true });
+  }
   function conquest(action, fromRooms = false) {
     if (!fromRooms && !open()) return;
     ui._localHostSetup = false;
@@ -108,7 +110,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
     ui.selectedMode = 'campaign';
     ui.selectedLevel = CONQUEST_ID;
     if (!fromRooms) ui.preselectHero(hero.value);
-    if (action === 'link') return ui.cb.onShareInvite?.();
+    if (action === 'link') return invite();
     if (action === 'public') return ui.cb.onCustomCreate?.({
       name: 'Briarford · Conquest', mapId: CONQUEST_ID, mode: 'campaign', mapName: 'Conquest — Briarford',
       visibility: 'public', difficulty: ui.selectedDiff, maxPlayers: 4,

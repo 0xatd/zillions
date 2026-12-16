@@ -6300,6 +6300,11 @@ class App {
     this.ui._shareLive = false;
     this.ui.root?.querySelector?.('#screen-setup')?.classList.remove('sharemode');
     if (!this.netMode) this.mpRole = null;
+    if (this.ui.nav?.current().params.titleInvite) {
+      this.ui._showScreen('account');
+      this.ui.focusTitleButton('#a-friends');
+      return;
+    }
     if (this.auth?.isSignedIn() || chapterFounder(this.profile) || this.profile.quickSetupDone) this.ui._showScreen('main');
     else this.ui._showScreen('account');
   }

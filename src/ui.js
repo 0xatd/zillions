@@ -995,10 +995,18 @@ export class UI {
     this._syncChrome();
   }
 
+  focusTitleButton(selector) {
+    for (const btn of this.root.querySelectorAll('#screen-account .is-focus')) btn.classList.remove('is-focus');
+    const button = this.root.querySelector(selector);
+    button.classList.add('is-focus');
+    button.focus({ preventScroll:true });
+  }
+
   back() {
     const account=this.root.querySelector('#account-card');
     if (this.nav.current().name==='title' && !account?.classList.contains('hidden')) {account.classList.add('hidden');return;}
     if (this.nav.modal) this.nav.closeModal();
+    else if (this.nav.current().params.titleInvite && this._shareLive) return this.cb.onShareLeave();
     else if (this.nav.stack.length > 1) this.nav.back();
     else return;
     this.root.querySelector('#overlay')?.classList.remove('hidden');
