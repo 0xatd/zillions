@@ -1051,6 +1051,7 @@ try {
   await host.page.waitForFunction(() => window.__app && window.__app.mpRole === null && !window.__app._shareCode, null, { timeout: 30000 });
   const closed = await host.page.evaluate((code) => JSON.parse(localStorage.getItem(`zillions.share.${code}`))?.lobby?.closed, code);
   if (!closed) throw new Error('refreshed host revived a stale started lobby');
+  await host.page.waitForSelector('#screen-account:not(.hidden)');
   console.log('co-op: host refresh closed stale invite');
   if (siegeEvidence) {
     const closeNotice = 'This invite has closed. Use Menu to leave the siege.';

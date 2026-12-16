@@ -5278,7 +5278,9 @@ export class UI {
     // A successful sign-in or name claim finishes the form. Leave a
     // manually reopened Account panel alone on subsequent profile updates.
     if (signedInNow) this.root.querySelector('#account-card')?.classList.add('hidden');
-    if (this.cb.isMatchLive?.()) return;
+    // A private invite accepts guests. Let the current room own input even
+    // if an optional account finishes loading without a public username.
+    if (this.cb.isMatchLive?.() || this._shareLive) return;
     if (needsUsername) {
       this._accountAccepted = false;
       this.root.querySelector('#account-card')?.classList.remove('hidden');
@@ -5286,7 +5288,6 @@ export class UI {
       setTimeout(() => { if (!usernameForm?.classList.contains('hidden')) usernameInput?.focus(); }, 0);
       return;
     }
-    if (this._shareLive) return;
     if (this._guestSession && !state.signedIn && !needsUsername) return;
     if (this._lastScreen === 'quick' || this._lastScreen === 'daily') return;
     if (state.ready && (state.signedIn || (offlineAllowed && this._offlineAccepted))) {

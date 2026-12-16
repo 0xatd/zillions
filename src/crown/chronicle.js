@@ -35,7 +35,7 @@ export const script = {
   gate:{
     title:'The River Gate', place:'Highmere · Dusk', art:['book-1',0],
     goal:'Hold the River Gate for 4:30 while nine wagons carry 63 people across the river.',
-    tip:'Move between the three gates. Your guards return automatically up to a limit of 18. Spend gold between waves.',
+    tip:'Move between the three lanes. Your guards return automatically up to a limit of 18. Spend gold between waves.',
     shots:[
       'Highmere burns from the river up. The Drowned march out of the shallows. A young ranger named Fen has orders to close the city gate.',
       'He holds it for nine wagons. As the last wheel clears the sill, three knocks come from the prison below. The horde is almost through.',

@@ -214,10 +214,11 @@ function end() {
 function saves() {
   const rows=[1,2,3].map(n=>{
     const j=n===slot?journey:shelf.load(n);
-    const labels={cover:'New story',end:'Escaped Highmere',power:'Choose a gift',path:'Choose a passage'};
-    const label=j ? labels[stage(j)] || script[activeRoom(j)].title : labels.cover;
+    const label=j?.records.length ? campaignPosition(j).title : 'New story';
+    const known=j?.records.length && !(j.after && j.records.length===1);
+    const partner=known ? companions[j.companion].name+' · ' : '';
     return `<button type="button" class="${n===slot?'here':''}" data-do="slot-${n}"><em>${num(n)}</em>
-      <span>${label}<small>${j?.records.length?companions[j.companion].name+' · '+j.records.length+'/'+paths.length+' missions cleared':'Start at the siege'}</small></span>
+      <span>${label}<small>${j?.records.length?partner+j.records.length+'/'+paths.length+' missions cleared':'Start at the siege'}</small></span>
       <b>${n===slot?'Active':'Open ›'}</b></button>`;
   });
   page('saves',`<div class="text"><small>The Last Door</small><h1>Story saves</h1>

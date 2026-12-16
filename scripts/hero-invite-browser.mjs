@@ -87,7 +87,13 @@ try {
   }
   await guest.goto(server.url+'/?coop=abcde23456&custom=1',{waitUntil:'domcontentloaded'});
   await guest.waitForSelector('#share-back');
-  await guest.evaluate(()=>{__app.profile.quickSetupDone=true;});
+  await guest.evaluate(()=>{
+    __app.profile.quickSetupDone=true;
+    __app.ui.setAccount({enabled:true,ready:true,signedIn:true,needsUsername:true});
+  });
+  assert.ok(await guest.isVisible('#share-back'), 'username hydration leaves a private invite in place');
+  await guest.evaluate(()=>__app.ui.setAccount({enabled:true,ready:true,signedIn:true,username:'guest_fixture'}));
+  assert.ok(await guest.isVisible('#share-back'));
   await guest.keyboard.press('Escape');
   await guest.waitForSelector('#a-join:focus');
   assert.ok(await guest.evaluate(()=>!__app.ui._shareLive && !location.search.includes('coop=')));

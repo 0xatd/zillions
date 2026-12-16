@@ -6307,9 +6307,9 @@ class App {
       else this.ui.root.querySelector(inviteFrom.button).focus({ preventScroll:true });
       return;
     }
-    // Direct links and reloaded rooms have no transient opener. A prior
-    // character or world save must not take over their Back action.
-    if (['share','setup'].includes(this.ui.nav?.current().name)) {
+    // A reloaded host can close a stale match before setup even opens.
+    // Return to the title for that case and for links without an opener.
+    if (['title','share','setup'].includes(this.ui.nav?.current().name)) {
       this.ui._showScreen('account');
       const origin = this.ui.root.querySelector('#a-join').getClientRects().length ? '#a-join' : '#a-battles';
       this.ui.focusTitleButton(origin);
