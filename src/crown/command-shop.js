@@ -18,7 +18,7 @@ export function market(dialog,game,send,initial) {
   dialog.innerHTML = `
     <div class="rc-shop-head">
       <div><small>Battle paused</small><h2 id="rc-shop-title">Field shop</h2></div>
-      <div class="rc-cash">${sigil('coin')}<b></b> gold</div>
+      <div class="rc-cash">${equipment('coins')}<b></b> gold</div>
       <button type="button" aria-label="Back to battle" data-close>${sigil('cross')}</button>
     </div>
     <div class="rc-shop-body">

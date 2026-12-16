@@ -1,5 +1,4 @@
-import { paintCaptain } from '../briarford.js';
-import { sigil } from './command-art.js';
+import { portrait, sigil } from './command-art.js';
 import { label } from './command-input.js';
 
 export function clock(seconds) {
@@ -65,7 +64,7 @@ function roomStatus(g,q) {
   const button=q('.rc-ally'), hp=q('.rc-ally-info b'), gauge=q('.rc-ally-info i');
   const cast=q('.rc-autocast'), lives=q('.rc-time b'), status=q('.rc-time');
   const c = g.companion;
-  paintCaptain(q('.rc-ally-face'),c.key);
+  q('.rc-ally-face').innerHTML=portrait(c.key);
   write(q('.rc-ally-info strong'),c.name);
   write(q('.rc-time span'),'Room '+(g.mission.id-1)+'/5');
   status.title='You can be rescued once in each room.';
