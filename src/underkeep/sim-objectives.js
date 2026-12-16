@@ -2,7 +2,7 @@ import { actor, closest, dist, place, clear, STEP } from './sim-field.js';
 import { body, emit, gain, TEAMS } from './sim-economy.js';
 
 export const LIMIT=900;
-const KEY_INTERVAL=150;
+export const KEY_INTERVAL=150;
 const MONSTERS={
   brute:['Chainbound',1520,15,2.5,2.5,1.4,1.05],
   raider:['Delver',580,8,2.1,3.5,1.25,.64],
@@ -48,6 +48,8 @@ function unlock(g,h) {
   const boss=body(++g.lastId,'boss',2,'The Warden',x,z,38000,64,10,0,1.45,1.8);
   boss.slam=g.time+3;
   boss.pulses=0;
+  boss.phase=0;
+  boss.warded=false;
   g.units.push(boss);
   emit(g,'unlock',g.vault,{side:h.side,text:TEAMS[h.side]+' opened the vault to both teams!'});
 }
@@ -181,6 +183,9 @@ export function objective(g,seat) {
   if (g.vault.carrier) return show(actor(g,g.vault.carrier),'Stop the carrier','Defeat them before they reach their refuge.');
   if (g.vault.defeated) return show(g.drops.find(d=>d.kind==='treasure'),'Take the treasure','Walk over it, then return to your refuge.');
   if (h.keys) return show(base,h.keys===1?'Bank your key':'Bank your keys','Reach your refuge alive. Death drops keys.');
+  const keeper=closest(g.units,h,u=>u.warden && u.hp);
+  if (keeper) return show(keeper,'Slay the Hex Keepers','Defeat both to drop the ward and stun the Warden.');
+  if (g.units.some(u=>u.kind==='boss' && u.wake)) return show(g.vault,'Dodge the seals','Two Hex Keepers are about to emerge.');
   if (g.vault.open) return show(g.vault,'Defeat the Warden',bank>=3 ?
     'Your keys give +25% damage to the Warden.' : 'Both teams can take the treasure.');
   const loose=closest(g.drops,h,d=>d.kind==='key');

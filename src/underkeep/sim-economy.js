@@ -173,7 +173,17 @@ function bounty(g,u,by) {
     camp.respawn=camp.kind==='key' ? Math.max(0,camp.next-g.time) : 36;
     if (camp.kind==='key') drop(g,u,'key');
   }
+  if (u.warden && !g.units.some(v=>v.warden===u.warden && v.hp)) {
+    const boss=actor(g,u.warden);
+    if (boss?.hp) {
+      boss.warded=false;
+      boss.stun=3;
+      boss.slam=g.time+5;
+      emit(g,'break',boss,{text:'Ward shattered! The Warden is stunned for 3s.'});
+    }
+  }
   if (u.kind==='boss') {
+    for (const keeper of g.units) if (keeper.warden===u.id) keeper.hp=0;
     g.vault.defeated=true;
     emit(g,'slain',u,{text:'The Warden fell. Claim the treasure!'});
     drop(g,u,'treasure');
@@ -192,7 +202,10 @@ function bounty(g,u,by) {
 
 export function hit(g,by,u,damage) {
   if (!u.hp || u.side===by.side || u.evade || u.safe) return 0;
-  if (u.kind==='boss' && g.bank[by.side]>=3) damage*=1.25;
+  if (u.kind==='boss') {
+    if (g.bank[by.side]>=3) damage*=1.25;
+    if (u.warded) damage*=.4;
+  }
   let n=Math.round(damage);
   if (u.shield) {
     const used=Math.min(n,u.shield);

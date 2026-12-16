@@ -1,5 +1,5 @@
 import { actor, actors, clear, closest, dist, facing, place, walk } from './sim-field.js';
-import { emit, heal, hit, zone } from './sim-economy.js';
+import { body, emit, heal, hit, zone } from './sim-economy.js';
 import { inflict } from './sim-spells.js';
 
 const hostile=(u,v)=>v && v.hp>0 && v.side!==u.side && !v.hidden;
@@ -118,7 +118,38 @@ function guardTick(g,u) {
   else if (dist(u,follow)>2.7) walk(g,u,follow);
 }
 
+// Two-thirds and one-third health. The first seals flank the approaching
+// teams. The second pair forces a turn toward the shrine entrances. Teams
+// may burst through the ward or clear both keepers for an exposed window.
+function wardTick(g,boss) {
+  const seals=phase=>[-6,6].map(d=>({x:boss.x+(phase===1 ? d : 0),z:boss.z+(phase===2 ? d : 0)}));
+  if (!boss.warded && boss.phase<2 && boss.hp<=(2-boss.phase)*boss.maxHp/3) {
+    boss.phase++;
+    boss.warded=true;
+    boss.wake=g.time+2;
+    boss.slam=g.time+6;
+    emit(g,'summon',boss,{text:'Dodge the seals! Slay both keepers to break the ward.'});
+    for (const p of seals(boss.phase)) zone(g,'danger',boss,p,3.8,2).damage=200;
+  }
+  if (boss.wake && g.time+1e-6>=boss.wake) {
+    boss.wake=0;
+    for (const p of seals(boss.phase)) {
+      const hp=boss.phase===1 ? 1250 : 1550;
+      const u=body(++g.lastId,'mage',2,'Hex Keeper',p.x,p.z,hp,65,11,0,1.65,.85);
+      u.warden=boss.id;
+      g.units.push(u);
+    }
+  }
+}
+
+function keeperTick(g,u) {
+  const v=closest(actors(g),u,w=>hostile(u,w) && clear(g,u,w),u.range);
+  u.target=v?.id ?? null;
+  if (v) strike(g,u,v);
+}
+
 function bossTick(g,u) {
+  wardTick(g,u);
   const enemies=actors(g).filter(v=>hostile(u,v) && dist(u,v)<=15 && clear(g,u,v));
   const target=closest(enemies,u,()=>true,u.range);
   u.target=target?.id ?? null;
@@ -140,5 +171,6 @@ export function troopTick(g,u) {
   if (!u.hp || u.stun || taunted(g,u)) return;
   if (u.kind==='guard') guardTick(g,u);
   else if (u.kind==='boss') bossTick(g,u);
+  else if (u.warden) keeperTick(g,u);
   else campTick(g,u);
 }

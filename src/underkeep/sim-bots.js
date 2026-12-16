@@ -177,7 +177,7 @@ function threat(g,h,plan,foes,relaxed) {
   if (support) return support;
   const camp=closest(g.units,h,u=>u.hp && u.camp===plan.to.id,14);
   if (camp) return camp;
-  if (plan.to===g.vault) return g.units.find(u=>u.kind==='boss');
+  if (plan.to===g.vault) return closest(g.units,h,u=>u.warden && u.hp) || g.units.find(u=>u.kind==='boss');
   return closest(g.units,h,u=>u.hp && u.side===2 && u.target===h.id,7);
 }
 
