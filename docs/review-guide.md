@@ -6,6 +6,11 @@ Run `node scripts/crown-style-review.mjs` with Playwright Chromium installed or 
 
 On desktop, run `node scripts/desktop-paths-browser.mjs` and `node scripts/crown-campaign-browser.mjs` when changing the main menu, campaign, or adjacent navigation. A fresh visit leads to The River Gate. The active story slot supplies the next mission, passage or gift. Verify one route through each fork, and keep a match setup out of the campaign path. Sign-in, room and replay links must still reach their destinations.
 
+For Dungeon, run `node scripts/underkeep-browser.mjs` with Chromium.
+Verify opposite teams, a purchase, both reload paths and bot substitution.
+Compare the actual lobby and vault with Highmere. Also try a private link
+across separate browser profiles when changing online discovery.
+
 Use this guide for every Zillions pull request.
 
 ## 1. Confirm Provenance

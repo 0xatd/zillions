@@ -133,7 +133,7 @@
 
 /* The landing screen offers one story. Team setup belongs to Battles. */
 #screen-account.story-home :is(.title-identity,.title-siege,#a-daily,#a-classic,#nav-armory),
-#screen-account:not(.story-home) :is(.title-campaign,#a-battles,#a-play small),
+#screen-account:not(.story-home) :is(.title-campaign,#a-battles,#a-dungeon,#a-play small),
 #screen-setup.briarford-room #setup-controls :is(.field-label,#levelrow) {display:none}
 #screen-account #a-home {
   pointer-events:auto;

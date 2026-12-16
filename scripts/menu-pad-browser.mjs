@@ -29,6 +29,8 @@ try {
     Object.defineProperty(navigator,'getGamepads',{ configurable:true, value:()=>[window.__pad] });
   });
   assert.equal(await page.locator('#screen-account .is-focus').getAttribute('id'), 'a-story');
+  assert.equal((await edges(down))[1], 'a-dungeon');
+  assert.equal((await edges(down))[1], 'a-play');
   assert.equal((await edges(down))[1], 'a-battles');
   assert.equal((await edges(A))[1], 'a-guided');
   assert.equal((await edges(B))[1], 'a-battles');

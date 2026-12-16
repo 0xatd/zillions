@@ -1,4 +1,17 @@
 
+# Desktop title and The Underkeep · 2026-12-15
+
+Start or continue the solo campaign from the main button. Dungeon opens
+[The Underkeep](underkeep.md) for two teams of two. Custom Games opens the
+map browser. More battles keeps the earlier modes and their direct links.
+These entry points supersede older title descriptions below.
+
+The dungeon teaches the same hero controls as the campaign. Each match
+starts with fresh heroes and inventories. A guest can enter without an
+account. Anyone with a private link can ask for an open seat. Public rooms
+advertise open seats until full or started. All results are unranked.
+Match history and hero titles stay on this device.
+
 # The Last Door · 2026-12-15
 
 **Play Fen’s story** starts a self-contained solo adventure. The River Gate
