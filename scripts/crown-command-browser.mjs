@@ -17,6 +17,7 @@ body{margin:0;overflow:hidden}
 <script type="module">
 import {createBattle,advance} from './src/crown/sim.js';
 import {mountBattle} from './src/crown/command.js';
+import {voices} from './src/crown/voices.js';
 const delve=location.pathname.endsWith('qa-delve');
 const g = window.game = delve ? createBattle({
   id:3,kind:'delve',room:'crypt',pattern:1,title:'The Sunken Crypt',
@@ -25,7 +26,7 @@ const g = window.game = delve ? createBattle({
   companion:'vesper',powers:['gale','pierce'],carry:{level:4,xp:0,gold:200,items:['boots']},
 }) : createBattle({
   id:1,title:'QA',kind:'hold',room:'gate',duration:270,objective:'Defend the Keep.',
-  beats:[{at:.05,speaker:'Fen',line:'The first wagon is ready.'}],
+  beats:[{...voices('gate').find(b=>b.speaker==='Fen'),at:.05}],
 });
 const scene = {
   center(x,z){window.look=[x,z]}, pan(){}, mark(){}, zoom(delta){window.zoomed=delta},
@@ -107,7 +108,7 @@ try {
     assert.ok(!(await frame()).paused);
     assert.ok(await p.isVisible('.rc-pop.rc-gold'),'show gold at the kill');
     assert.ok((await frame(.3)).time>0);
-    assert.match(await p.innerText('.rc-speech'),/Fen.*first wagon/i);
+    assert.match(await p.innerText('.rc-speech'),/Fen.*grate/i);
     await activate('.rc-pause');
     await activate('[data-option="lines"]');
     await activate('[data-close]');

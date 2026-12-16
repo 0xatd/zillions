@@ -325,7 +325,7 @@ async function battle() {
   }
   try {
     const [sim,world,commands,paint]=await Promise.all([
-      import('./sim.js'),import('./scene.js'),import('./command.js'),loadPaint(setup[0].kind),
+      import('./sim.js'),import('./scene.js'),import('./command.js'),loadPaint(setup[0].kind,setup[0].room),
     ]);
     const g=sim.createBattle(...setup);
     root.hidden=true;
