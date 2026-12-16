@@ -195,12 +195,12 @@ export function company(world) {
     }
   }
   function cue(event,g) {
-    if(event.type!=='cast'&&event.type!=='ally')return;
+    if(event.type!=='cast'&&event.type!=='ally'&&event.type!=='dodge')return;
     const ally=event.type==='ally';
     const actor=living.get(ally?event.source:g.hero.id);
     if(!actor)return;
     actor.cast=event.t;
-    actor.skill=ally ? {turtle:'laststand',danny:'nightthorn',vesper:'wellspring'}[g.companion.key]
+    actor.skill=event.type==='dodge' ? 'windstep' : ally ? {turtle:'laststand',danny:'nightthorn',vesper:'wellspring'}[g.companion.key]
       : spellNames[g.hero.key]?.[event.slot]||'';
   }
   return { living, update, cue };

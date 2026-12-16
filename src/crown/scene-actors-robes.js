@@ -4,7 +4,7 @@ import {boots, gloves, sleeves, tunic} from '../captains/tailor.js';
 import {face, lock} from '../captains/faces.js';
 
 export const black=0x101625, iron=0x344452, pewter=0x8295a1, gild=0xc28843, gilt=0xf1c778;
-export const hide=0x552f20, skin=0xcd875e, ink=0x161723, bright=0xffebaf;
+export const hide=0x552f20, skin=0xcd875e, bright=0xffebaf;
 
 export function dress(key,{foe=false,heavy=false,shirt=iron,hem=black,bracer=hide,trim=gild,scale=1.23}={}) {
   const rig=figure(key,foe,{
@@ -111,42 +111,59 @@ export function plates(rig,base,trim,w=.276) {
   }
 }
 
-export function portrait(rig,{elder=false,rogue=false}={}) {
-  const hair=elder?0xc7b9a4:0x291e1f;
-  const lit=elder?0xf8e9cf:0x4d3225;
+export function portrait(rig,{elder=false,rogue=false,covered=false}={}) {
+  const hair=elder?0xb9b0a0:rogue?0x161423:0x291e1f;
+  const lit=elder?0xe2d8c2:rogue?0x302941:0x473228;
   rig.head.scale.setScalar(elder?.97:.919);
+  rig.head.scale.y*=rogue?1.039:1.081;
   face(rig,{skin:elder?0xd78f6d:skin,brow:hair,iris:elder?0x80c5cd:0x87672e,
-    age:elder?1.2:.25,square:elder?.973:.643,arch:rogue?.13:.057,smile:rogue?.036:-.006,
+    age:elder?1.2:.25,square:elder?.973:rogue?.333:.643,
+    arch:rogue?.13:.057,smile:rogue?.026:-.006,
     nose:1.15,bridge:1.12});
   const {cloth,metal}=rig.paint(rig.head);
   // Broken curls around a warm-lit parting. Leave the cheekbones and
   // forehead clear enough for the expression to survive a high camera.
-  cloth.oval(hair,0,.131,-.081,.277,.225,.243,13,7);
+  if (!covered) cloth.oval(hair,0,.131,-.081,.277,.225,.243,13,7);
   for(let i=0;i<18;i++) {
     const a=i*TAU/18+.09, x=Math.sin(a),z=Math.cos(a);
     const side=a<Math.PI?-1:1;
     const end=z>.53?(elder?.136:.086):-.184-(i%3)*.042;
-    if (rogue && z<.35) continue;
+    if (covered && z<.474) continue;
     lock(cloth,i%4===0?lit:hair,[
-      [.09*x,.318,.071*z-.059,.057],
-      [.197*x,.292+.036*Math.cos(3*a),.209*z-.059,.091],
-      [.249*x,.184,.283*z-.074,.078,.058,i%3===0?lit:hair],
+      [.09*x,.318,.071*z-.059,.052],
+      [.197*x,.292+.036*Math.cos(3*a),.209*z-.059,covered?.052:.091],
+      [.249*x,.184,.283*z-.074,.073,.058,i%3===0?lit:hair],
       [.263*x+side*.042,.082+.64*end,.279*z-.044,.04],
       [.237*x+.058*side,end,.272*z-.021,.007],
     ]);
+  }
+  if (!elder) {
+    // Loose strands break up the line of the forehead. Nix wears his
+    // hair brushed back on the side with the gold ring and old scar.
+    for (let i=0;i<6;i++) {
+      const x=i*.051-.139, y=.051*Math.sin(i*1.81), drift=rogue?.053:-.031;
+      lock(cloth,i%3?hair:lit,[[x,.264,.086,.034],
+        [x-.044,.212,.168,.044,.056],[x+.009,.186+y,.221,.034],
+        [x+drift,.142+y,.235,.021],[x+drift*.67,.083+y,.254,.012],
+        [x+drift*.26,.049+y,.243,.003]]);
+    }
+  }
+  if (rogue) {
+    metal.tube(gilt,Array.from({length:15},(_,i)=>[
+      .277+.049*Math.cos(i*TAU/14),-.111+.072*Math.sin(i*TAU/14),.092,.013]),5);
+    cloth.tube(0x853d37,[[.114,.146,.206,.004],[.141,.089,.209,.009],[.147,.068,.208,.006]],4);
+    return;
   }
   for(const s of sides) {
     for(let i=0;i<4;i++) {
       const d=i/4;
       const x=s*(.23-.181*d), z=.104+.139*d;
       lock(cloth,hair,[[x,-.032-.163*d,z,.029],
-        [x*.94,-.133-.053*d,z+.016,.041,.038,i===2?lit:hair],
-        [x*.77,elder?-.304:-.221,z+.055,elder?.104:.04],
-        [x*.546,elder?-.426-.095*d:-.253,z+.082,.012]]);
+        [x*.94,-.133-.053*d,z+.016,.031,.026,i===2?lit:hair],
+        [x*.77,elder?-.304:-.221,z+.044,elder?.104:.029],
+        [x*.546,elder?-.426-.095*d:-.253,z+.048,.008]]);
     }
     lock(cloth,hair,[[0,-.117,.243,.017],[s*.063,-.12,.231,.032],[s*.146,-.156,.194,.015]]);
-    if(rogue) metal.tube(gilt,Array.from({length:11},(_,i)=>[
-      s*(.252+.038*Math.cos(i*TAU/10)),-.134+.061*Math.sin(i*TAU/10),.055,.009]),4);
   }
   if(elder){
     cloth.oval(hair,0,-.237,.176,.186,.157,.117,11,7);

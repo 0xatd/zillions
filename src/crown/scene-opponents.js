@@ -177,8 +177,9 @@ function gaoler() {
     [-.541,.142],[-.506,.082,undefined,0,0,bronze]],22,{caps:false});
   for(let i=0;i<18;i++){
     const a=i*TAU/18;
-    const at=(r,y)=>[r*Math.sin(a),y,r*Math.cos(a)];
-    m.metal.facet(gilt,[at(.278,-.808),at(.294,-.891),at(.303,-.956)],at(.329,-.884));
+    const at=(r,y,turn=0)=>[r*Math.sin(a+turn),y,r*Math.cos(a+turn)];
+    m.metal.facet(i%2?bronze:gilt,[at(.278,-.808),at(.298,-.891,.106),at(.303,-.972),
+      at(.298,-.891,-.106)],at(.322,-.892).concat(i%2?0x804620:sun));
     m.metal.oval(sun,...at(.291,-.74),.017,.017,.017,5,3);
   }
   m.metal.stack(iron,[[-1.245,.039],[-.738,.042]],7);
