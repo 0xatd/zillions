@@ -52,6 +52,19 @@ function knock(context,bus,sample,volume,index,at) {
   voice.start(at);
 }
 
+// The film and battle share a mute switch and the same three knocks.
+export function storyMix(muted) {
+  const settings=battlePreferences();
+  if(typeof muted==='boolean')sessionMute=muted;
+  return {muted:sessionMute ?? settings.sfx===false,volume:volumeOf(settings),
+    music:Math.min(1,Math.max(0,Number(settings.music ?? .5)))};
+}
+
+export function signal(context,bus,at) {
+  const sample=woodBuffer(context);
+  rhythm.forEach((delay,i)=>knock(context,bus,sample,.96,i,at+delay));
+}
+
 // The closing scene runs after the battle context has been disposed. Keep
 // this one alive across the player's taps and the short delayed answer.
 export function doorKnock(reply=false) {

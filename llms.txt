@@ -8,6 +8,7 @@ Default branch: main
 ## Read first
 
 - AGENTS.md: hard rules, workflow, and code map
+- src/crown/film.js and film-script.js own the solo cinematics and route-aware replay. Keep story recaps in chronicle.js consistent with those scenes.
 - src/captains/highmere-*.js: shared character art for Fen, Pell, Nix and Vesper across the Hall and campaign. Preserve their distinct mode-specific moves.
 - docs/art-direction.md: current visual anchors across Zillions. Compare real gameplay and silhouettes with node scripts/crown-style-review.mjs before shipping art.
 - docs/product-contract.md: product boundaries and shipped behavior
@@ -15,6 +16,7 @@ Default branch: main
 - docs/agent-brief.md: implementation details and known traps
 - docs/backend.md: Supabase and Vercel data boundaries
 - docs/review-guide.md: pull request review gate
+- src/crown/film.js and film-script.js own the solo cinematics and route-aware replay. Keep story recaps in chronicle.js consistent with those scenes.
 - src/captains/highmere-*.js: shared character art for Fen, Pell, Nix and Vesper across the Hall and campaign. Preserve their distinct mode-specific moves.
 - docs/art-direction.md: 3D shape language, scale, names, sockets, and budgets
 - docs/art-pipeline.md: Blender source, GLB export, runtime fallback, and review

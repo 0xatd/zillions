@@ -1,4 +1,6 @@
 import { campaignPosition, campaignStops, chapterName } from './chapters.js';
+import { scenes, watch } from './film.js';
+import { screenplay } from './film-script.js';
 import { loadPaint } from './paint.js';
 import { doorKnock } from './command-audio.js';
 import { script, companions, paths, frame } from './chronicle.js';
@@ -22,8 +24,8 @@ const ally=()=>companions[journey.companion];
 const depth=()=>journey.records.length;
 
 function panel(key,i) {
-  const {file,x,y}=frame(key,i);
-  return `<div class="painting" style="background-image:url(${file});background-position:${1+.98*x}% ${1+.98*y}%"></div>`;
+  const {file,x,y,size}=frame(key,i);
+  return `<div class="painting" style="background-image:url(${file});background-size:${size};background-position:${1+.98*x}% ${1+.98*y}%"></div>`;
 }
 function quote(speaker,line) {
   return `<blockquote>“${line}”<cite>${speaker}</cite></blockquote>`;
@@ -69,21 +71,22 @@ function campaignMap() {
       <div><span>${stop.cleared?'✓':num(i+1)}</span>
       <div><strong>${stop.name}</strong>
         <p>${stop.cleared?`Cleared · ${clock(journey.records[i].time)}`:stop.goal}</p>
-      </div></div></li>`;
+      </div>${stop.cleared?btn('film-'+stop.room,'▶ Scenes','film-link'):''}</div></li>`;
   }).join('');
   page('itinerary',`<div class="art">
     <small>The Last Door &nbsp; / &nbsp; ${cleared} of ${paths.length} missions complete</small>
     <h1>${title}</h1>
     ${panel(room,phase==='result'?2:0)}
-    <div class="actions">${next('home',labels[phase] || 'Back to briefing')}</div>
+    <div class="actions">${next('home',labels[phase] || 'Back to briefing')}
+      ${cleared?btn('story','▶ Story so far','minor'):''}</div>
   </div><ol aria-label="Campaign missions">${steps}</ol>`);
 }
 
 function cover() {
   page('cover',`<div class="art">${panel('gate',0)}
     <div class="caption"><small>Highmere &nbsp; / &nbsp; Dusk</small>
-      <p>Highmere burns from the river up. The Drowned are climbing out of the shallows. Fen can still see children in the street.</p>
-      ${quote('Captain of the watch','Shut the gate, ranger. That’s an order.')}
+      <p>Highmere is falling. Bess still has one wagon and a sister locked in the cells below Fen’s feet.</p>
+      ${quote('Captain of the watch','Drop the gate, ranger. The city is lost.')}
     </div></div>
     <div class="text">
     <small>${chapterName(0)}</small>
@@ -100,11 +103,11 @@ function cover() {
 function brief() {
   const key=activeRoom(journey),m=script[key],c=ally(),first=key==='cells';
   const extra=key==='sluice'?(journey.route[2]==='kiln'?
-    'The woman points to a boat token in his pocket. “Where did you find my fare?”':
-    'The woman sees the paper boat. “Do you live over the pear tree? I used to see your light.”'):
+    'Rill sees the brass token in his pocket. “Where did you find my fare?”':
+    'Rill sees the paper boat in his hand. “Did my sister get my letter?”'):
     key==='warden'?(journey.route[4]==='choir'?
       'Someone behind him calls, “All clear?” Fen feels the torn hem of his cloak. “Give me a minute.” He turns to check.':
-      'Around his wrist Fen wears a piece of the rope the two sisters held for him.'):'';
+      'A length of Rill’s rope is still knotted around Fen’s wrist.'):'';
   page('brief',`<div class="art">${panel(key,0)}
     <div class="caption"><small>${m.place}</small>
       <p>${m.shots[0]}</p>${first?quote(c.name,c.first):extra?`<p>${extra}</p>`:''}</div>
@@ -161,7 +164,7 @@ function aftermath() {
   const key=activeRoom(journey),m=script[key],r=journey.records.at(-1);
   const line=key==='sluice'?quote(ally().name,ally().answer):quote(m.speaker,m.line);
   const action=key==='gate'?'Wake below the city':key==='warden'?'Knock · 0 of 3':'Choose a gift';
-  page('results',`<div class="art">${key==='warden'?panel('dawn',0):panel(key,2)}
+  page('results',`<div class="art">${panel(key,2)}
       <div class="caption">${line}</div></div>
     <div class="text">
       <small>${key==='gate'?'63 saved &nbsp; / &nbsp; Highmere falls':'Mission '+depth()+' &nbsp; / &nbsp; Cleared'}</small>
@@ -173,7 +176,7 @@ function aftermath() {
       </div>
       ${key==='cells' && journey.gift?`<p><strong>${KEY_GIFTS[journey.gift].name}</strong> · ${KEY_GIFTS[journey.gift].detail}</p>`:''}
       ${key==='gate' && journey.carry?.items.length?pack():''}
-      <div class="actions">${next(key==='warden'?'knock':'take',action)}</div>
+      <div class="actions">${next(key==='warden'?'knock':'take',action)}${btn('replay','▶ Replay scene','film-link')}</div>
     </div>`);
 }
 function defeat(g) {
@@ -182,7 +185,7 @@ function defeat(g) {
     <div class="text"><small>${m.title} &nbsp; / &nbsp; Defeat</small>
       <h1>${g.reason}</h1><p class="lead">${m.tip}</p>
       <p>Try again from the start of this ${key==='gate'?'siege.':'room with your companion and the gear you had when you entered.'}</p>
-      <div class="actions">${next('start','Try again')}${levelPicker()}</div>
+      <div class="actions">${next('retry','Try again')}${levelPicker()}</div>
       <p class="aside">${btn('home','Back to briefing')}</p></div>`);
 }
 
@@ -196,7 +199,7 @@ function knock(button) {
   if(count<3) return;
   button.disabled=true;
   const place=root.querySelector('.caption');
-  place.innerHTML='<p role="status">The sound of the ferry gets smaller.</p>';
+  place.innerHTML='<p role="status">The mooring rope goes slack.</p>';
   setTimeout(()=>{
     if(!button.isConnected) return;
     doorKnock(true);
@@ -211,13 +214,14 @@ function knock(button) {
 function end() {
   const c=ally(),m=script.dawn;
   const sum=journey.records.slice(1).reduce((a,r)=>a+r.time,0);
-  page('end',`<div class="art">${panel('dawn',1)}
+  page('end',`<div class="art">${panel('dawn',2)}
       <div class="caption">${quote(m.speaker,m.line)}</div></div>
     <div class="text">
-      <small>${m.place} &nbsp; / &nbsp; Escaped in ${clock(sum)}</small>
+      <small>Campaign complete &nbsp; / &nbsp; Escaped in ${clock(sum)}</small>
       <h1>${m.title}</h1>
       <p class="lead">${m.shots[0]}</p><p>${m.shots[1]}</p><p>${m.shots[2]}</p>
       <p>${c.last}</p>
+      <div>${btn('replay','▶ Watch the ending','film-link')}</div>
       <div class="actions">${next('again','New escape')}${btn('retell','Replay from the siege','minor')}</div>
       <p class="aside">New escape starts in the cells with a different companion. Either choice starts a fresh run in this save.</p>
     </div>`);
@@ -296,8 +300,10 @@ async function battle() {
           }
           if (finish!==null && now>=finish) {
             clear();
-            if (g.outcome==='won') home();
-            else defeat(g);
+            if (g.outcome!=='won')defeat(g);
+            else if (journey.after && activeRoom(journey)===g.mission.room)
+              watch(journey,[screenplay(g.mission.room,true,journey)],home);
+            else home();
             return;
           }
           scene.render(g,dt);
@@ -320,7 +326,7 @@ root.addEventListener('change',e=>{
 });
 root.addEventListener('click',e=>{
   const button=e.target.closest('[data-do]');
-  if(!button || fighting) return;
+  if(!button || fighting || document.querySelector('.story-film')) return;
   const [key,arg]=button.dataset.do.split('-');
   switch(key) {
     case 'home':home();break;
@@ -333,8 +339,20 @@ root.addEventListener('click',e=>{
         journey=shelf.load(slot) || newRun(seed());
       }
       home();break;
-    case 'start':battle();break;
-    case 'take':journey=shelf.save(slot,proceed(journey,arg));home();break;
+    case 'start':watch(journey,[screenplay(activeRoom(journey),false,journey)],battle);break;
+    case 'retry':battle();break;
+    case 'story':{
+      const keys=journey.route.slice(0,depth());
+      if(stage(journey)==='end')keys.push('dawn');
+      watch(journey,scenes(journey,keys));break;
+    }
+    case 'film':watch(journey,scenes(journey,[arg]));break;
+    case 'replay':watch(journey,[screenplay(stage(journey)==='end'?'dawn':activeRoom(journey),true,journey)]);break;
+    case 'take':
+      journey=shelf.save(slot,proceed(journey,arg));
+      if(stage(journey)==='end')watch(journey,scenes(journey,['dawn']),home);
+      else home();
+      break;
     case 'knock':knock(button);break;
     case 'retell':journey=shelf.save(slot,newRun(seed(),{...journey,records:[]}));home();break;
     case 'again':journey=shelf.save(slot,newRun(seed(),journey));home();break;
@@ -342,7 +360,7 @@ root.addEventListener('click',e=>{
 });
 
 window.addEventListener('keydown',event=>{
-  if(fighting || event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  if(fighting || document.querySelector('.story-film') || event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
   if(event.target.closest('select,input,textarea')) return;
   if(event.key==='Escape' && root.matches('.saves,.itinerary')) {
     event.preventDefault();

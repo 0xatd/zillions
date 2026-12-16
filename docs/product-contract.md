@@ -18,6 +18,9 @@ Match history and hero titles stay on this device.
 opens the story every time a new save begins. A win saves the wagons even
 though Highmere falls. Fen wakes in prison with a companion who stays through
 the escape. Both routes rejoin for the prisoner rescue and the final door.
+Players can skip each scene or replay completed missions’ scenes on the
+campaign map. The escape ends with a voyage and shipwreck on Orosythos.
+The voyage is an epilogue. All six playable missions remain in Highmere.
 
 All six missions share Fen’s equipment and unused supplies. The Lockup starts
 at level 1 with 30 gold. The five escape rooms also share level, experience,
