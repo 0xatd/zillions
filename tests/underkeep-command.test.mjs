@@ -35,6 +35,19 @@ test('every targeted skill and dodge previews the actual cast point without touc
   }
 });
 
+test('point-blank landings still cast, but a directionless line or a stationary dodge does not',()=>{
+  for (const [key,slot] of [['sniper',1],['turtle',0],['lina',2],['axe',3],['danny',3],['sniper',4]]) {
+    const g=game(key), h=g.heroes[0], at={x:h.x,z:h.z};
+    h.level=4;
+    const aim=preview(g,h,slot,at);
+    const expected=key!=='danny' && slot!==4;
+    assert.equal(aim.valid,expected,skill(h,slot).name);
+    assert.equal(order(g,0,{type:slot===4?'dodge':'cast',slot,...at}),expected);
+    assert.equal(aim.x,h.x);
+    assert.equal(aim.z,h.z);
+  }
+});
+
 test('point spells indicate walls and cooldowns, mobility previews stop short of masonry',()=>{
   const g=game('sniper'), h=g.heroes[0];
   const wall={x:12,z:20};

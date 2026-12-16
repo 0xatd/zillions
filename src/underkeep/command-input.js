@@ -77,7 +77,10 @@ export function preview(g,h,slot,cursor) {
   const range=moves && h.treasure ? 2 : spell.range;
   const target=point(cursor);
   const end=moves ? place(h) : direction(h,target,range,line);
-  const reach=moves ? slide(g,end,target,range) : line ? dist(h,target)>=.05 : clear(g,h,end);
+  const moved=moves && slide(g,end,target,range);
+  // Landing effects can fire in place. Only a dodge needs displacement,
+  // while a line spell (including Blackthorn) still needs a direction.
+  const reach=slot===4 ? moved : line ? dist(h,target)>=.05 : moves || clear(g,h,end);
   return {x:end.x,z:end.z,radius:spell.radius,range,slot,line,valid:reach && !blocked(g,h,slot)};
 }
 
