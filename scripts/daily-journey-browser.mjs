@@ -52,7 +52,7 @@ try {
     assert.match(await page.locator('#screen-results').innerText(), new RegExp('Score ' + result.score + '\\b'));
     return result;
   };
-  await page.goto(server.url + '/?assetBase=&quality=low', { waitUntil:'domcontentloaded' });
+  await page.goto(server.url + '/?play=battles&assetBase=&quality=low', { waitUntil:'domcontentloaded' });
   await tap('#a-play');
   await tap('[data-filter="labyrinth"]');
   await tap('#cu-join');

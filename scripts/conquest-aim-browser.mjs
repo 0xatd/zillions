@@ -14,7 +14,7 @@ try {
   page.on('pageerror', e => errors.push(e.message));
   page.setDefaultTimeout(70000);
   await page.route('**/*', r => new URL(r.request().url()).origin === server.url ? r.continue() : r.abort());
-  await page.goto(server.url + '/?quality=low&assetBase=', { waitUntil: 'domcontentloaded' });
+  await page.goto(server.url + '/?play=battles&quality=low&assetBase=', { waitUntil: 'domcontentloaded' });
   await page.selectOption('#a-hero', 'sven');
   await page.click('#a-conquest');
   await page.waitForFunction(() => __app.game?.conquest && !__app._startLock
@@ -267,7 +267,7 @@ try {
     console.log(width, height, 'touch tap, slide, HUD release, pause and short walk passed');
   }
   await page.setViewportSize({width:1280, height:720});
-  await page.goto(server.url + '/?quality=low&assetBase=', { waitUntil:'domcontentloaded' });
+  await page.goto(server.url + '/?play=battles&quality=low&assetBase=', { waitUntil:'domcontentloaded' });
   await page.selectOption('#a-hero', 'rowan');
   await page.click('#a-conquest');
   await page.waitForFunction(() => __app.game?.conquest && !__app._startLock

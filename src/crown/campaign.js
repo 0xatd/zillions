@@ -1,3 +1,4 @@
+import { campaignPosition, campaignStops, chapterName } from './chapters.js';
 import { loadPaint } from './paint.js';
 import { doorKnock } from './command-audio.js';
 import { script, companions, paths, frame } from './chronicle.js';
@@ -31,10 +32,10 @@ function page(name,html) {
   root.hidden=false;
   root.className=name;
   root.innerHTML=`<nav aria-label="Fen’s story">
-    <a href="./" class="back"><i>‹</i> Zillions</a>
-    ${btn('home','Story','home-link')}
-    ${btn('saves','Save '+slot)}
-    <a href="storyboard.html#cover" title="Illustrated scenes and ending">Storyboard <span>↗</span></a>
+    <a href="./" class="back"><i>‹</i> Main menu</a>
+    <div class="nav-path">${name==='itinerary'||name==='saves'?btn('home','Back to story'):routeButton()}</div>
+    ${btn('saves','Saves · '+slot)}
+    ${['itinerary','end'].includes(name)?'<a href="storyboard.html#cover" title="Includes the ending">Storyboard <span>· spoilers ↗</span></a>':''}
     </nav>
     ${shelf.saved?'':'<div class="warning" role="alert">Browser storage unavailable. Progress lasts until you close or reload this page.</div>'}
     <section>${html}</section>`;
@@ -48,30 +49,67 @@ function levelPicker() {
   return `<label class="level">Difficulty <select id="challenge">${Object.keys(difficulties).map(level=>
     `<option${level===journey.level?' selected':''}>${level}</option>`).join('')}</select></label>`;
 }
+function routeButton() {
+  const {index,cleared}=campaignPosition(journey);
+  const dots=paths.map((_,i)=>`<i class="${i<cleared?'done':i===index?'now':''}"></i>`).join('');
+  return `<button type="button" class="route-button" data-do="map">Campaign map
+    <span class="markers" aria-hidden="true">${dots}</span>
+    <span>Mission ${index+1} of ${paths.length}</span></button>`;
+}
+
+function campaignMap() {
+  const {index,cleared,title,phase}=campaignPosition(journey);
+  const stops=campaignStops(journey);
+  const room=phase==='end'?'dawn':stops[index].room || journey.route[index-1];
+  const labels={path:'Choose your passage',power:'Choose your gift',result:'Read the aftermath',end:'Return to the ending'};
+  const steps=stops.map((stop,i)=>{
+    const state=stop.current?'current':stop.cleared?'past':'ahead';
+    return `<li class="${state}"${stop.current?' aria-current="step"':''}>
+      ${stop.chapter<0?'':`<small>${chapterName(stop.chapter)}</small>`}
+      <div><span>${stop.cleared?'✓':num(i+1)}</span>
+      <div><strong>${stop.name}</strong>
+        <p>${stop.cleared?`Cleared · ${clock(journey.records[i].time)}`:stop.goal}</p>
+      </div></div></li>`;
+  }).join('');
+  page('itinerary',`<div class="art">
+    <small>The Last Door &nbsp; / &nbsp; ${cleared} of ${paths.length} missions complete</small>
+    <h1>${title}</h1>
+    ${panel(room,phase==='result'?2:0)}
+    <div class="actions">${next('home',labels[phase] || 'Back to briefing')}</div>
+  </div><ol aria-label="Campaign missions">${steps}</ol>`);
+}
+
 function cover() {
-  page('cover',`<div>
-    <small>Fen’s story &nbsp; / &nbsp; Solo adventure</small>
-    <h1>The Last Door</h1>
-    <p class="lead">Highmere is burning. You have orders to close the gate. From the wall, you can still see children in the street.</p>
-    <div class="task"><strong>Hold the River Gate &nbsp; · &nbsp; 4:30</strong>
-      <p>Keep the horde back until nine wagons get out. Your guard replenishes up to 18 defenders.</p></div>
+  page('cover',`<div class="art">${panel('gate',0)}
+    <div class="caption"><small>Highmere &nbsp; / &nbsp; Dusk</small>
+      <p>Highmere burns from the river up. The Drowned are climbing out of the shallows. Fen can still see children in the street.</p>
+      ${quote('Captain of the watch','Shut the gate, ranger. That’s an order.')}
+    </div></div>
+    <div class="text">
+    <small>${chapterName(0)}</small>
+    <h1>The River Gate</h1>
+    <p class="lead">Nine wagons are still inside the city. Keep the gate standing until all 63 people cross the river.</p>
+    <div class="task"><strong>Hold for 4:30 &nbsp; · &nbsp; 11 waves</strong>
+      <p>You control Fen. Move between the three lanes and aim Thorn Rain at groups. Your guards return automatically, up to 18 at a time.</p></div>
     <div class="actions">${next('start','Begin the siege')}${levelPicker()}</div>
-    <p class="aside">You play as Fen, a ranger. Wins save in this browser.</p>
+    <p class="aside">Each victory saves a checkpoint in this browser.</p>
   </div>`);
 }
+
+
 function brief() {
   const key=activeRoom(journey),m=script[key],c=ally(),first=key==='cells';
   const extra=key==='sluice'?(journey.route[2]==='kiln'?
     'The woman points to a boat token in his pocket. “Where did you find my fare?”':
     'The woman sees the paper boat. “Do you live over the pear tree? I used to see your light.”'):
     key==='warden'?(journey.route[4]==='choir'?
-      'His green cloak is still wound around the bell. For the first time in his life Fen approaches a gate without the colors of the watch.':
+      'Someone behind him calls, “All clear?” Fen feels the torn hem of his cloak. “Give me a minute.” He turns to check.':
       'Around his wrist Fen wears a piece of the rope the two sisters held for him.'):'';
   page('brief',`<div class="art">${panel(key,0)}
     <div class="caption"><small>${m.place}</small>
       <p>${m.shots[0]}</p>${first?quote(c.name,c.first):extra?`<p>${extra}</p>`:''}</div>
     </div><div class="text">
-      <small>Escape Highmere &nbsp; / &nbsp; Room ${depth()} of 5</small>
+      <small>${chapterName(campaignPosition(journey).chapter)}</small>
       <h1>${m.title}</h1>
       <p class="lead">${m.goal}</p>
       <p class="tip">${m.tip}</p>
@@ -91,7 +129,7 @@ function upgrade() {
   const key=journey.route[depth()-1],m=script[key];
   const caption='<small>'+m.title+'</small><p>Health and mana restored. Gold, gear and experience stay with you.</p>';
   page('choice',`<div class="art">${panel(key,1)}<div class="caption">${caption}</div></div>
-    <div class="text"><small>Room ${depth()-1} cleared &nbsp; / &nbsp; Fen</small>
+    <div class="text"><small>Mission ${depth()} cleared &nbsp; / &nbsp; Fen</small>
       <h1>Choose a gift</h1>
       <p>Upgrade a spell for the rest of this escape.</p>
       ${offers(journey).map(p=>`<button type="button" data-do="take-${p.key}" class="decision">
@@ -102,7 +140,7 @@ function upgrade() {
 }
 function fork() {
   const options=paths[depth()];
-  page('fork',`<div><small>The escape &nbsp; / &nbsp; Room ${depth()} of 5</small><h1>Choose a passage</h1>
+  page('fork',`<div><small>${chapterName(campaignPosition(journey).chapter)}</small><h1>Choose a passage</h1>
     <div class="routes">${options.map(k=>`<button data-do="take-${k}">
       ${panel(k,0)}<small>${script[k].place}</small>
       <strong>${script[k].title} &nbsp; ›</strong><p>${script[k].goal}</p>
@@ -116,7 +154,7 @@ function aftermath() {
   page('results',`<div class="art">${key==='warden'?panel('dawn',0):panel(key,2)}
       <div class="caption">${line}</div></div>
     <div class="text">
-      <small>${key==='gate'?'63 saved &nbsp; / &nbsp; Highmere falls':'Room '+(depth()-1)+' of 5 &nbsp; / &nbsp; Cleared'}</small>
+      <small>${key==='gate'?'63 saved &nbsp; / &nbsp; Highmere falls':'Mission '+depth()+' &nbsp; / &nbsp; Cleared'}</small>
       <h1>${key==='gate'?'Three knocks':m.title}</h1>
       <p class="lead">${m.shots[1]}</p><p>${m.shots[2]}</p>
       <div class="score">
@@ -176,10 +214,11 @@ function end() {
 function saves() {
   const rows=[1,2,3].map(n=>{
     const j=n===slot?journey:shelf.load(n);
-    const labels={cover:'New story',end:'Escaped Highmere',power:'Choose a gift',path:'Choose a passage'};
-    const label=j ? labels[stage(j)] || script[activeRoom(j)].title : labels.cover;
+    const label=j?.records.length ? campaignPosition(j).title : 'New story';
+    const known=j?.records.length && !(j.after && j.records.length===1);
+    const partner=known ? companions[j.companion].name+' · ' : '';
     return `<button type="button" class="${n===slot?'here':''}" data-do="slot-${n}"><em>${num(n)}</em>
-      <span>${label}<small>${j?.records.length?companions[j.companion].name+' · '+(j.records.length-1)+'/5 rooms':'Start at the siege'}</small></span>
+      <span>${label}<small>${j?.records.length?partner+j.records.length+'/'+paths.length+' missions cleared':'Start at the siege'}</small></span>
       <b>${n===slot?'Active':'Open ›'}</b></button>`;
   });
   page('saves',`<div class="text"><small>The Last Door</small><h1>Story saves</h1>
@@ -274,6 +313,7 @@ root.addEventListener('click',e=>{
   switch(key) {
     case 'home':home();break;
     case 'saves':saves();break;
+    case 'map':campaignMap();break;
     case 'slot':
       if(slot!==+arg) {
         slot=+arg;
@@ -286,6 +326,20 @@ root.addEventListener('click',e=>{
     case 'knock':knock(button);break;
     case 'retell':journey=shelf.save(slot,newRun(seed(),{...journey,records:[]}));home();break;
     case 'again':journey=shelf.save(slot,newRun(seed(),journey));home();break;
+  }
+});
+
+window.addEventListener('keydown',event=>{
+  if(fighting || event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  if(event.target.closest('select,input,textarea')) return;
+  if(event.key==='Escape' && root.matches('.saves,.itinerary')) {
+    event.preventDefault();
+    home();
+  } else if (event.key==='Enter' && !event.target.closest('button,a') && !root.matches('.end')) {
+    // Choose a passage, gift or fresh save explicitly. Never let a
+    // default Enter commit a choice on the player's behalf.
+    const action=root.querySelector('.actions .primary:enabled');
+    if (action) {event.preventDefault();action.click();}
   }
 });
 home();

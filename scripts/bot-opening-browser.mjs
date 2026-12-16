@@ -21,7 +21,7 @@ try {
       console.log(viewport.width, label, await capture.innerText(), await capture.boundingBox());
       if (out) await page.screenshot({ path: out + '/' + label + (coop ? '-coop' : '') + (phone ? '-phone' : '') + '.jpg' });
     };
-    await page.goto(server.url + '/?quality=low&assetBase=', { waitUntil: 'domcontentloaded' });
+    await page.goto(server.url + '/?play=battles&quality=low&assetBase=', { waitUntil: 'domcontentloaded' });
     await act('#a-classic');
     await act('#a-bots');
     if (coop) await page.selectOption('#castle-mode', 'campaign');

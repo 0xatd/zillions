@@ -3082,8 +3082,8 @@ class App {
       setTimeout(() => this.startGame(retry.difficulty || 'normal', retry.hero), 0);
       return;
     }
-    // Custom Games is the active entry point even for signed-in accounts.
-    // Hydrate existing world data above, but never require a world character.
+    // Keep the current menu when an account finishes loading. A stale world
+    // marker must not route username setup through the old character screen.
     if (!WORLD_PLAY_ENABLED && status.signedIn && !status.needsUsername && !this._authenticatedEntryHandled) {
       this._authenticatedEntryHandled = true;
       this.ui._accountAccepted = true;
@@ -3091,7 +3091,7 @@ class App {
       // The title stays up. Play is the way into a custom game.
       return;
     }
-    if (status.signedIn && sessionStorage.getItem('zillions-return-to-world') === '1') {
+    if (WORLD_PLAY_ENABLED && status.signedIn && sessionStorage.getItem('zillions-return-to-world') === '1') {
       sessionStorage.removeItem('zillions-return-to-world');
       // Returning from a finished run: straight back to mission select.
       // No character yet (created mid-session edge)? Land on the roster,
@@ -6300,6 +6300,21 @@ class App {
     this.ui._shareLive = false;
     this.ui.root?.querySelector?.('#screen-setup')?.classList.remove('sharemode');
     if (!this.netMode) this.mpRole = null;
+    const inviteFrom = hosted && this.ui.nav?.current().params.inviteFrom;
+    if (inviteFrom) {
+      this.ui._showScreen(inviteFrom.screen);
+      if (inviteFrom.screen === 'account') this.ui.focusTitleButton(inviteFrom.button);
+      else this.ui.root.querySelector(inviteFrom.button).focus({ preventScroll:true });
+      return;
+    }
+    // A reloaded host can close a stale match before setup even opens.
+    // Return to the title for that case and for links without an opener.
+    if (['title','share','setup'].includes(this.ui.nav?.current().name)) {
+      this.ui._showScreen('account');
+      const origin = this.ui.root.querySelector('#a-join').getClientRects().length ? '#a-join' : '#a-battles';
+      this.ui.focusTitleButton(origin);
+      return;
+    }
     if (this.auth?.isSignedIn() || chapterFounder(this.profile) || this.profile.quickSetupDone) this.ui._showScreen('main');
     else this.ui._showScreen('account');
   }
@@ -7646,7 +7661,7 @@ class App {
     this.ui.selectedLevel = game.levelId;
     this.ui.preselectHero(game.heroKeys[0]);
     this.ui._chooseDifficulty(game.diffKey);
-    return this._requestShareInvite();
+    return this.ui.inviteFromMenu({ screen:'account', button:'#a-friends' });
   }
 
   _nextScenario(action = 'next') {

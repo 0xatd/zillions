@@ -184,6 +184,7 @@ test('all thirteen solo maps have practice advice and five independent routes wi
   for (const map of maps) {
     const start = soloProgress(map, 'normal');
     assert.ok(start.route.practice);
+    assert.doesNotMatch(soloRoutePanel(start, String, false, 'sniper'), /Briarford|Conquest/);
     assert.equal(start.route.total, start.steps.length);
     assert.equal(start.suggested, null);
     routes.set(map.route.key, map.route.practice);
@@ -203,20 +204,26 @@ test('all thirteen solo maps have practice advice and five independent routes wi
   assert.equal(new Set(routes.values()).size, 5);
 });
 
-test('Trial advice follows the hero and names the changed Briarford abilities', t => {
+test('Dungeon trial advice names an ability in the selected scenario kit on both progress panels', t => {
   storage(t);
   const trial = soloProgress(localScenario(9001, 'labyrinth'), 'normal');
   const advice = hero => soloRoutePanel(trial, String, false, hero);
   for (const [key, hero] of Object.entries(HEROES)) {
     assert.ok(advice(key).includes(hero.name.split(' ')[0]), hero.name);
+    const kit = hero.abilities || [hero.ability];
+    assert.ok(kit.some(ability => advice(key).includes(ability.name)), key);
+    assert.match(advice(key), /Dungeon trials · 0\/3 cleared/);
+    assert.doesNotMatch(advice(key), /Briarford|Conquest/);
     assert.equal(advice(key), soloRoutePanel(trial, String, true, key));
   }
   for (const [key, spell] of Object.entries({
-    scott:'Stonebound', danny:'Nightthorn', turtle:'Bastion', john:'Hearthmist',
-    sniper:'Windstep', nightshed:'Soulbloom', lina:'Wildfire', axe:'Challenge', sven:'Thunderclap',
+    scott:'Gravity Hammer', danny:'The Weave', turtle:'Last Stand', john:'Last Call',
+    sniper:'Microdrone Field', nightshed:'Faultline', lina:'Dragon Slave', axe:'Counter Helix', sven:'Storm Hammer',
   })) assert.ok(advice(key).includes(spell), key);
   const campaign = soloProgress(localScenario(1, 'campaign'), 'normal');
-  assert.ok(soloRoutePanel(campaign, String, false, 'scott').includes(campaign.route.practice));
+  const endless = soloProgress(localScenario(1, 'survival'), 'normal');
+  assert.match(soloRoutePanel(campaign, String), /camp for reinforcements/);
+  assert.match(soloRoutePanel(endless, String), /waves keep coming/);
 });
 
 test('four cleared chambers still require a champion and remaining lives are never called exhausted', () => {

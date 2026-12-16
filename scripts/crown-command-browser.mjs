@@ -24,7 +24,7 @@ const g = window.game = delve ? createBattle({
 },{
   companion:'vesper',powers:['gale','pierce'],carry:{level:4,xp:0,gold:200,items:['boots']},
 }) : createBattle({
-  id:1,title:'QA',kind:'hold',duration:270,objective:'Defend the Keep.',
+  id:1,title:'QA',kind:'hold',room:'gate',duration:270,objective:'Defend the Keep.',
   beats:[{at:.05,speaker:'Fen',line:'The first wagon is ready.'}],
 });
 const scene = {
@@ -182,7 +182,7 @@ try {
     assert.equal(await p.locator('.rc-keep').count(),0);
     assert.match(await p.innerText('.rc-ally'),/Vesper/);
     await checkTiles('.rc-ally',1);
-    assert.match(await p.innerText('.rc-time'),/Room 2\/5\s*2 lives/);
+    assert.match(await p.innerText('.rc-time'),/Mission 3\/6\s*2 lives/);
     assert.equal(await p.locator('.rc-empowered').count(),2);
     if (touch) await activate('.rc-ally');
     else {
@@ -263,6 +263,38 @@ try {
       assert.equal(sound.reply.length,4);
       assert.ok(sound.reply.every(e=>e.peak>.01 && e.peak<1));
       assert.deepEqual(sound.reply.slice(1).map(e=>Math.round((e.at-sound.reply[1].at)*1000)),[0,300,650]);
+    }
+    if (!touch) {
+      await p.goto(server.url+'/qa-controls');
+      await p.waitForSelector('.rc-intro');
+      for (const width of [1024,1140,1280]) {
+        await p.setViewportSize({width,height:720});
+        await p.locator('.rc-hud').evaluate((el,on)=>el.classList.toggle('rc-large',on),width>=1140);
+        await press('w'); // A locked spell produces a real alert below the objective.
+        const goal=await p.locator('.rc-goal').boundingBox();
+        const news=await p.locator('.rc-news').boundingBox();
+        assert.ok(news.y >= goal.y+goal.height+11,'keep the objective crest clear of alerts at '+width);
+      }
+      await p.focus('.rc-shop');
+      await press('Enter');
+      assert.ok(await p.isVisible('[data-trade]'),'Enter honors the focused control');
+      assert.ok((await frame(1)).paused);
+      await p.reload();
+      await p.waitForSelector('.rc-intro');
+      await press('Enter');
+      assert.ok(!(await frame(1)).paused,'Enter on Take command starts play');
+      assert.ok(await p.isVisible('.rc-speech'));
+      assert.ok(await p.isHidden('.rc-lesson'),'dialogue owns the lower display');
+      await press('Escape');
+      await activate('[data-option="tips"]');
+      assert.equal(await p.getAttribute('[data-option="tips"]','aria-checked'),'false');
+      await p.reload();
+      await p.waitForSelector('.rc-intro');
+      await press('Enter');
+      await frame(5);
+      assert.ok(await p.isHidden('.rc-lesson'),'opt-out survives reload');
+      await press('Escape');
+      assert.equal(await p.getAttribute('[data-option="tips"]','aria-checked'),'false');
     }
     await p.close();
   }

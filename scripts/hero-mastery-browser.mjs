@@ -48,7 +48,7 @@ try {
       }
     };
 
-    await page.goto(server.url+'/?quality=low',{waitUntil:'domcontentloaded'});
+    await page.goto(server.url+'/?play=battles&quality=low',{waitUntil:'domcontentloaded'});
     await press('#a-roster');
     await press('#hall-roster [data-hero="'+key+'"]');
     await press('#hall-poses [data-pose="triumph"]');

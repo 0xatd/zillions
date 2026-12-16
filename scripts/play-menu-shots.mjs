@@ -62,6 +62,7 @@ try {
     addMmoCharacter(__app.profile, makeMmoCharacter('Menu Fixture', 'vanguard'));
     __app.ui.setProfile(__app.profile);
   });
+  await page.click('#a-battles');
   await page.locator('#nav-armory').click();
   await page.locator('#screen-character-sheet').waitFor({ state: 'visible' });
   await shot('armory');

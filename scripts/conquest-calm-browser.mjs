@@ -15,7 +15,7 @@ try {
   page.setDefaultTimeout(60000);
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r => new URL(r.request().url()).origin === server.url ? r.continue() : r.abort());
-  await page.goto(server.url+'/?quality=low&assetBase=',{waitUntil:'domcontentloaded'});
+  await page.goto(server.url+'/?play=battles&quality=low&assetBase=',{waitUntil:'domcontentloaded'});
   await page.selectOption('#a-hero','sniper');
   await page.evaluate(()=>{ __app._forcedSeed = 13800; });
   await page.click('#a-guided');

@@ -70,7 +70,7 @@ const title = page => page.waitForFunction(() => window.__app?.ui._lastScreen ==
 try {
   if (out) await mkdir(out, { recursive: true });
   const host = await client();
-  await host.goto(server.url + '/?assetBase=&quality=low', { waitUntil: 'domcontentloaded' });
+  await host.goto(server.url + '/?play=battles&assetBase=&quality=low', { waitUntil: 'domcontentloaded' });
   await host.selectOption('#a-hero','tynor');
   await host.selectOption('#a-difficulty','brutal');
   await host.click('#a-conquest');
@@ -177,6 +177,17 @@ try {
   assert.ok(await host.evaluate(() => !localStorage.getItem('zillions:conquest:career:1')));
   console.log('Explicitly clearing the local record passed.');
   if (!process.argv.includes('--local-only')) {
+    await host.evaluate(()=>{__app.profile.quickSetupDone=true;});
+    await host.click('#b-conquest-invite');
+    await host.waitForSelector('#share-url');
+    await host.keyboard.press('Escape');
+    assert.ok(await host.isVisible('#a-friends.is-focus:focus'));
+    assert.ok(await host.evaluate(()=>!__app._shareLobby && !__app.ui._shareLive && !__app._tab.ownsLease()
+      && !new URLSearchParams(location.search).has('coop')));
+    await host.evaluate(()=>{__app.profile.quickSetupDone=false;});
+    await host.click('#a-conquest');
+    await ready(host);
+    await finish(host,2);
     await host.click('#b-conquest-invite');
     await host.locator('#share-url').waitFor();
     console.log('Room opened.');

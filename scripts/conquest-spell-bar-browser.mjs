@@ -22,7 +22,7 @@ try {
     if (shots) await page.screenshot({ path: shots + '/' + name + '.png' });
   };
   async function start(hero) {
-    await page.goto(server.url + '/?quality=low&assetBase=', { waitUntil: 'domcontentloaded' });
+    await page.goto(server.url + '/?play=battles&quality=low&assetBase=', { waitUntil: 'domcontentloaded' });
     await page.selectOption('#a-hero', hero);
     await page.click('#a-conquest');
     await page.waitForFunction(() => window.__app?.game?.conquest && !__app._startLock && !__app._loadingZoom && __app.game.steps > 2);

@@ -35,7 +35,7 @@ export const script = {
   gate:{
     title:'The River Gate', place:'Highmere · Dusk', art:['book-1',0],
     goal:'Hold the River Gate for 4:30 while nine wagons carry 63 people across the river.',
-    tip:'Move between the three gates. Your guards return automatically up to a limit of 18. Spend gold between waves.',
+    tip:'Move between the three lanes. Your guards return automatically up to a limit of 18. Spend gold between waves.',
     shots:[
       'Highmere burns from the river up. The Drowned march out of the shallows. A young ranger named Fen has orders to close the city gate.',
       'He holds it for nine wagons. As the last wheel clears the sill, three knocks come from the prison below. The horde is almost through.',
@@ -49,9 +49,9 @@ export const script = {
     goal:'Defeat the two jailers, collect their keys and reach the north door.',
     tip:'Walk over each dropped key. Pick up gold and healing on the way. Your companion can get you back on your feet once per room.',
     shots:[
-      'Fen wakes to water against his cheek. High above the bars, the last of the city light goes out. His own green ribbon hangs through a crack in the ceiling.',
-      'Someone in the next cell has already stretched a hand through the bars. Fen recognizes the voice. He cannot bring himself to ask who knocked.',
-      'Two keys open the north door. From the pipes beyond it, three taps. This time Fen taps back. The answering noise is almost deafening.',
+      'Fen wakes to water against his cheek. A scrap of his green cloak hangs from a crack overhead. A hand reaches through the bars.',
+      'At the north door, Fen’s hands shake so badly the keys rattle against the lock. The hand that reached through the bars steadies his.',
+      'Two keys turn. Three taps come from the pipes beyond the door. This time Fen taps back. The answering noise is almost deafening.',
     ],
     speaker:'Fen',line:'How many of you are down here?',
     turn:'On the wall, a number made him feel safe. Below it, he is afraid of the answer.',
@@ -99,7 +99,7 @@ export const script = {
     shots:[
       'Above the ward, bronze bells sound the evacuation order on a loop. Every stairwell echoes with Fen’s own words. All clear.',
       'The keepers of the bells sing the order back to him. Fen has to get close enough to feel his teeth shake before he can silence each one.',
-      'He winds the last of his green cloak around the clapper. In the sudden quiet he can hear a woman counting the feet on the stairs, two at a time.',
+      'He tears a strip from his green cloak and binds the clapper. In the sudden quiet he can hear a woman counting the feet on the stairs, two at a time.',
     ],
     speaker:'Fen',line:'I thought they’d stop when I told the truth.',
     turn:'He discovers how far his words have traveled. Admitting the lie was only the beginning of undoing it.',

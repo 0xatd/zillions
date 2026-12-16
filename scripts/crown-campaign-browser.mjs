@@ -70,6 +70,9 @@ try {
     [bookKey,{...checkpoint(1),revision:2,level:'Veteran'}]);
   await p.selectOption('#challenge','Veteran');
   await p.waitForSelector('.results');
+  await action('saves');
+  assert.doesNotMatch(await p.innerText('[data-do="slot-1"]'),/Vesper/);
+  await action('slot-1');
   await action('take');
   await p.waitForSelector('.brief');
   assert.match(await p.innerText('.company'),/Vesper/);
@@ -102,6 +105,7 @@ try {
   await action('again');
   assert.doesNotMatch(await p.innerText('.company'),/Vesper/);
   assert.equal(await p.innerText('h1'),'The Lockup');
+  await action('map');
   await p.click('nav [href^="storyboard"]');
   await p.click('a[href="#hearts"]');
   await p.waitForSelector('#page-hearts:visible');

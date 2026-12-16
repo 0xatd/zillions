@@ -40,7 +40,7 @@ try {
       time:g.time, planned:a.ui.banners.returnPlan?.id };
   },[seconds,stop]);
   await page.route('**/*',r=>new URL(r.request().url()).origin===server.url ? r.continue() : r.abort());
-  await page.goto(server.url+'/?assetBase=&quality=low',{waitUntil:'domcontentloaded'});
+  await page.goto(server.url+'/?play=battles&assetBase=&quality=low',{waitUntil:'domcontentloaded'});
   await page.selectOption('#a-hero','sniper');
   await page.selectOption('#a-difficulty','casual');
   await page.evaluate(()=>{

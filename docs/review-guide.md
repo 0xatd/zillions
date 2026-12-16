@@ -4,6 +4,8 @@
 
 Run `node scripts/crown-style-review.mjs` with Playwright Chromium installed or set `CHROME_PATH` to your Chromium executable. Open the reported PNG. The pull request workflow also publishes it as the `crown-style-review` artifact. Compare Fen across the cover, story, portrait, models, silhouettes and two real battle views using the [art direction](art-direction.md). Check the changed mode separately if it isn't pictured. Play through a move, turn and cast in a crowd at default zoom. Check transitions at desktop game size. Link before and after captures in review, describe the match or discrepancies and correct drift before expanding an asset set. The command produces evidence for visual judgment and checks rendering errors. It cannot score the art.
 
+On desktop, run `node scripts/desktop-paths-browser.mjs` and `node scripts/crown-campaign-browser.mjs` when changing the main menu, campaign, or adjacent navigation. A fresh visit leads to The River Gate. The active story slot supplies the next mission, passage or gift. Verify one route through each fork, and keep a match setup out of the campaign path. Sign-in, room and replay links must still reach their destinations.
+
 Use this guide for every Zillions pull request.
 
 ## 1. Confirm Provenance

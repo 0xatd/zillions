@@ -19,6 +19,7 @@ try {
   const click = id => page.locator(id).click();
   const entry = async () => {
     await page.goto(server.url+'/?quality=low&assetBase=', { waitUntil:'domcontentloaded' });
+    await click('#a-battles');
     await title.waitFor();
     await page.waitForFunction(()=>__app.authStatus.ready);
     assert.equal(await page.locator('#screen-account .is-focus').getAttribute('id'),'a-guided');

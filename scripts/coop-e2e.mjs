@@ -560,6 +560,7 @@ try {
   const host = await context('host');
   await host.page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
   await configureRender(host.page);
+  if (conquest || titleSiege) await host.page.locator('#a-battles').click();
   if (conquest) {
     await host.page.locator('#a-hero').selectOption(customHostKey);
     await host.page.locator('#a-friends').click();
@@ -611,6 +612,7 @@ try {
   const guest = await context('guest');
   if (titleSiege || conquest) {
     await guest.page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+    await guest.page.locator('#a-battles').click();
     await guest.page.locator('#a-hero').selectOption('scott');
     await guest.page.locator('#a-join').click();
     await guest.page.locator('#a-link').fill(guestTarget);
@@ -1049,6 +1051,7 @@ try {
   await host.page.waitForFunction(() => window.__app && window.__app.mpRole === null && !window.__app._shareCode, null, { timeout: 30000 });
   const closed = await host.page.evaluate((code) => JSON.parse(localStorage.getItem(`zillions.share.${code}`))?.lobby?.closed, code);
   if (!closed) throw new Error('refreshed host revived a stale started lobby');
+  await host.page.waitForSelector('#screen-account:not(.hidden)');
   console.log('co-op: host refresh closed stale invite');
   if (siegeEvidence) {
     const closeNotice = 'This invite has closed. Use Menu to leave the siege.';

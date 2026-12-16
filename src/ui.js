@@ -22,7 +22,7 @@ import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit,
 import { customMapCatalog, roomMapName, scenarioBrief, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { lastSoloDifficulty, soloProgress, soloRecord, soloSummaries } from './local-scenarios.js';
-import { soloRoutePanel, soloRouteActions, soloTrialLoss, trialPractice } from './solo-route.js';
+import { collectionName, soloRoutePanel, soloRouteActions, soloTrialLoss, trialPractice } from './solo-route.js';
 import { trialProgress } from './scenario-journey.js';
 import { updateScenarioOrders } from './scenario-orders.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
@@ -49,10 +49,8 @@ import { spellEmblem } from './spell-emblems.js';
 import { combatTarget, spellManaCost } from './hero-spells.js';
 import { heroAbilities, heroAbilityEntries, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEADERS, CHAPTER_COLORS, CHAPTER_EMBLEMS, chapterIdentity, chapterFounder, chapterCities, conquestCount, leaderAvailable, leaderRecord } from './chapter.js';
-// DOM HUD and menus. The outer shell is multiplayer-first: Play Online leads
-// to the lobby, while Play Solo contains Story Campaign and Survival. Both
-// paths reuse the same battle setup screen. In-game, the compact action bar
-// owns hero state, abilities, building actions, and army stance.
+// The story has its own save slots and battle UI. Battles and Custom
+// Games use the shared team, room and scenario controls below.
 import {
   PLOT_KINDS, DIFFICULTY, LEVELS, CUSTOM_LEVELS, levelById, isGalaxyLevel, ITEMS, itemInfo, itemMods, PACK_SLOTS,
   HEROES, HERO_MAX_LEVEL, xpForLevel, abilityRank, LABYRINTH_LEVELS, CULTURE_ARMIES, cultureKey, CAULDRON_ID, SPILLWAY_ID, CASTLE_FLAGSHIP_ID,
@@ -301,7 +299,11 @@ export class UI {
     };
     fieldPack.onpointerleave = () => this.showItemTooltip('field-pack');
     q('#a-items').onclick = () => { this._battlePanel = {mode:'items'}; };
-    q('#account-close').onclick=()=>q('#account-card').classList.add('hidden');
+    q('#account-close').onclick=()=>{
+      q('#account-card').classList.add('hidden');
+      this.focusTitleButton(this._accountButton || '#nav-account');
+      this._accountButton = null;
+    };
     const closeAffiliation = () => { q('#chapter-identity').classList.add('hidden'); q('#leader-faction').setAttribute('aria-expanded','false'); q('#leader-faction').focus(); };
     q('#leader-faction').onclick=()=>{ const open=q('#chapter-identity').classList.toggle('hidden')===false; q('#leader-faction').setAttribute('aria-expanded',String(open)); if(open) q('#chapter-identity-close').focus(); };
     q('#chapter-identity-close').onclick=closeAffiliation;
@@ -336,10 +338,14 @@ export class UI {
         this.showBanner('Create a character to open the Armory.', '', 2600);
         return this.showCharacterCreator();
       }
+      this._accountButton = '#nav-armory';
       q('#account-card')?.classList.remove('hidden');
       this.showBanner('Sign in to create a character and open the Armory.', '', 3200);
     };
-    q('#nav-account').onclick = () => q('#account-card')?.classList.toggle('hidden');
+    q('#nav-account').onclick = () => {
+      this._accountButton = '#nav-account';
+      q('#account-card').classList.toggle('hidden');
+    };
     q('#nav-home').onclick = () => this._playFromTitle();
     q('#leader-custom').onclick = () => this.cb.onCustomOpen?.();
     q('#leader-back').onclick = () => this._showScreen('account');
@@ -423,7 +429,7 @@ export class UI {
     q('#cu-browse').onclick = () => q('#cu-maps-view').click();
     q('#cu-bots').onclick = () => {
       if (this._playBriarfordFromRooms) return this._playBriarfordFromRooms();
-      if (this.selectLongSiege()) this.openCastleBots();
+      if (this.selectLongSiege()) this.openCastleBots({ screen:'custom', button:'#cu-bots' });
     };
     q('#cu-refresh').onclick = () => this.cb.onCustomRefresh && this.cb.onCustomRefresh();
     q('#cu-search').oninput = () => this._renderCustomRows();
@@ -445,24 +451,17 @@ export class UI {
     q('#cu-join').onclick = () => {
       const map = this.selectedLobbyMap();
       if (!map?.supportsSolo) return;
-      if (map.level === LANE_DUEL_ID || map.mode === 'battle-or-ally') this.cb.onLocalLobby?.(map);
+      if (map.level === LANE_DUEL_ID || map.mode === 'battle-or-ally') this._stageLocalLobby(map, { screen:'custom', button:'#cu-join' });
       else this.cb.onCustomPlay?.(map);
     };
     q('#cu-stage').onclick = () => {
       const map = this.selectedLobbyMap();
-      if (map) this.cb.onLocalLobby?.(map);
+      if (map) this._stageLocalLobby(map, { screen:'custom', button:'#cu-stage' });
     };
     q('#cu-join-live').onclick = () => {
       if (publicRoomAction(this._selectedCustomGame)) this.cb.onCustomJoin?.(this._selectedCustomGame);
     };
-    q('#cu-invite').onclick = () => {
-      const map = this.selectedLobbyMap();
-      if (!map?.supportsHosting) return;
-      this._customBattle = true;
-      this.selectedMode = map.mode;
-      this.selectedLevel = Number(map.level) || 1;
-      this.cb.onShareInvite?.();
-    };
+    q('#cu-invite').onclick = () => this.inviteCustomMap({ screen:'custom', button:'#cu-invite' });
     q('#cu-create').onclick = () => {
       const map = this.selectedLobbyMap();
       if (!map?.supportsHosting) return;
@@ -488,7 +487,7 @@ export class UI {
       if (this._fromLobby) this._confirmRoomExit();
       else this._backOverlay('home');
     };
-    q('#s-invite').onclick = () => this.cb.onShareInvite?.();
+    q('#s-invite').onclick = () => this.inviteFromMenu(this._localHostSetup && this.nav.current().params.stagedFrom);
     q('#share-back').onclick = () => this.cb.onShareLeave?.();
     q('#room-confirm-cancel').onclick = () => { this._confirmRun=null; this._confirmContext=null; q('#room-confirm').classList.add('hidden'); };
     q('#room-confirm-leave').onclick = () => {
@@ -956,6 +955,11 @@ export class UI {
   }
 
   _paintScreen(name) {
+    const previous = this.root.querySelector('.shell-screen:not(.hidden)')?.id;
+    const opener = document.activeElement;
+    if (previous === 'screen-account' && name !== 'account') {
+      this._titleReturn = opener?.matches('#a-play,#a-settings,#a-daily,#a-credits,#a-join') ? opener : null;
+    }
     if (name === 'account') {
       this._syncSiegeTitle?.();
       this.refreshSoloSaves();
@@ -968,6 +972,12 @@ export class UI {
     for (const id of ['account', 'main', 'home', 'overworld', 'character-create', 'character-sheet', 'custom', 'quick', 'setup', 'help', 'pause', 'settings', 'credits', 'daily', 'share', 'results']) {
       const el = this.root.querySelector('#screen-' + id);
       if (el) el.classList.toggle('hidden', id !== name);
+    }
+    if (name === 'account' && this._titleReturn) {
+      if (this._titleReturn.getClientRects().length) this.focusTitleButton('#'+this._titleReturn.id);
+      this._titleReturn = null;
+    } else if (name === 'custom' && previous === 'screen-settings') {
+      this.root.querySelector('#cu-settings')?.focus({preventScroll:true});
     }
     if (name === 'help') {
       // initHUD keeps the last game around after quitting. Menu help must
@@ -995,11 +1005,47 @@ export class UI {
     this._syncChrome();
   }
 
+  _stageLocalLobby(map, stagedFrom, slots) {
+    this.cb.onLocalLobby?.(map, slots);
+    // A local setup can later become a shared room without changing screens.
+    if (this._localHostSetup && this._lastScreen === 'setup') this.nav.push('setup', { stagedFrom });
+  }
+
+  inviteCustomMap(origin) {
+    const map = this.selectedLobbyMap();
+    if (!map?.supportsHosting) return;
+    this._customBattle = true;
+    this.selectedMode = map.mode;
+    this.selectedLevel = Number(map.level) || 1;
+    return this.inviteFromMenu(origin);
+  }
+
+  async inviteFromMenu(inviteFrom) {
+    await this.cb.onShareInvite?.();
+    // Only tag a successfully opened host setup. Reloads and guest links
+    // have no menu origin and keep their normal leave behavior.
+    if (inviteFrom && this._shareLive && this._lastScreen === 'setup') {
+      this.nav.push('setup', { inviteFrom });
+    }
+  }
+
+  focusTitleButton(selector) {
+    for (const btn of this.root.querySelectorAll('#screen-account .is-focus')) btn.classList.remove('is-focus');
+    const button = this.root.querySelector(selector);
+    button.classList.add('is-focus');
+    button.focus({ preventScroll:true });
+  }
+
   back() {
     const account=this.root.querySelector('#account-card');
-    if (this.nav.current().name==='title' && !account?.classList.contains('hidden')) {account.classList.add('hidden');return;}
+    if (this.nav.current().name==='title' && !account?.classList.contains('hidden')) return this.root.querySelector('#account-close').click();
     if (this.nav.modal) this.nav.closeModal();
-    else if (this.nav.stack.length > 1) this.nav.back();
+    else if (['share','setup'].includes(this.nav.current().name) && this._shareLive && !this._localHostSetup && this.cb.onShareLeave) {
+      if (this.root.querySelector('dialog[open]')) return;
+      if (this.root.querySelector('#room-confirm:not(.hidden)')) return this.root.querySelector('#room-confirm-cancel').click();
+      return this.cb.onShareLeave();
+    } else if (this.nav.stack.length > 1) this.nav.back();
+    else if (this.nav.current().name==='title') return this.backFromTitle?.();
     else return;
     this.root.querySelector('#overlay')?.classList.remove('hidden');
     this._lastScreen = this.nav.screen();
@@ -1062,7 +1108,7 @@ export class UI {
   _refreshMatchOptions() {
     const summary = this.root.querySelector('#match-options-summary');
     if (!summary) return;
-    const culture = this.selectedMode === 'labyrinth' ? '' : CULTURE_ARMIES[this.selectedCulture]?.name;
+    const culture = this.selectedMode === 'labyrinth' || summary.closest('.briarford-room') ? '' : CULTURE_ARMIES[this.selectedCulture]?.name;
     const hero = HEROES[this.selectedHero];
     const name = hero && summary.closest('.briarford-room') ? bannerName(hero) : hero?.name;
     summary.textContent = [name, culture, DIFFICULTY[this.selectedDiff]?.label].filter(Boolean).join(' · ');
@@ -1102,7 +1148,7 @@ export class UI {
       if (event.defaultPrevented) return;
       if (event.target && /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
       if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
-      if (event.key === 'Enter' && event.target?.closest('button')) return;
+      if (event.key === 'Enter' && event.target?.closest('button,a[href]')) return;
       const list = this._menuActions();
       if (!list) return;
       if (event.key === 'Enter') {
@@ -1123,6 +1169,7 @@ export class UI {
     if (!action || navigateMenuPad(this.root, action)) return;
     const list = this._menuActions();
     if (!list) return;
+    if (action === 'back' && list.matches('.title-screen')) return this.back();
     if (action === 'up' || action === 'left') menuFocus(list, -1, true);
     if (action === 'down' || action === 'right') menuFocus(list, 1, true);
     if (action === 'accept') {
@@ -1271,11 +1318,11 @@ export class UI {
       button.onclick = null;
       if (button.classList.contains('is-focus')) {
         button.classList.remove('is-focus');
-        this.root.querySelector('#a-guided:not([hidden]), #a-solo:not([hidden] *)')?.classList.add('is-focus');
+        this.root.querySelector('.story-home #a-story, #a-guided:not([hidden]), #a-solo:not([hidden] *)')?.classList.add('is-focus');
       }
     }
     if (save) {
-      button.textContent = 'Continue · ' + save.map.name.replace(/^(Iron Rain — |Lane Test — |Trial of the )/, '');
+      button.textContent = 'Resume scenario · ' + save.map.name.replace(/^(Iron Rain — |Lane Test — |Trial of the )/, '');
       button.title = `${HEROES[save.hero].name} · ${DIFFICULTY[save.diff].label} · ${formatTime(save.time)} on this device`;
       button.onclick = () => this.cb.onContinueSolo?.(save.map);
     }
@@ -1338,6 +1385,95 @@ export class UI {
     return this.selectedLobbyMap();
   }
 
+  // The library groups existing scenarios without changing their IDs, rules
+  // or the suggested order of maps inside a route.
+  _customSections(catalog, filter, query) {
+    const sections = [
+      ['campaign', 'Sieges', 'Claim a gold flag. Build a Keep and destroy the hives.'],
+      ['labyrinth', 'Dungeon trials', 'Choose a path, clear four chambers and slay the boss.'],
+      ['outposts', 'Lane battles', 'Escort a wave or challenge a rival to a duel.'],
+      ['survival', 'Survival', 'Hold your Keep against endless waves.'],
+      ['iron-rain', 'Iron Rain', 'Fight the invasion or compete for control of the ruins.'],
+      ['explore', 'Explorations', 'Explore local previews.'],
+    ].map(([key, title, goal]) => ({ key, title, goal, maps: [], total: 0 }));
+    const previews = sections.find(section => section.key === 'explore');
+    for (const map of catalog) {
+      const section = sections.find(group => group.key === map.route?.key) || previews;
+      section.total++;
+      if (filter !== 'all' && section.key !== filter) continue;
+      const variants = map.rulesets?.map(rule => rule.label).join(' ');
+      // Keep earlier map names and mode labels searchable, even when the
+      // player sees a shorter name in the list.
+      const terms = [map.name, this._customMapTitle(map), section.title, map.route?.title, map.route?.role, variants,
+        this._modeLabel(map.mode, map.level), map.level === CASTLE_FLAGSHIP_ID ? 'Custom Castle Defense CCD' : ''];
+      if (!query || terms.join(' ').toLowerCase().includes(query)) section.maps.push(map);
+    }
+    return sections;
+  }
+
+  _customMapTitle(map) {
+    if (map.localOnly) return map.name.replace(/ — Terrain Study$/, '') + ' · Exploration';
+    return (map.name || map.mapName).replace(/^Lane Test — /, '').replace(/^Trial of the /, 'The ');
+  }
+
+  _customRoomMode(setup) {
+    if (setup.level === LANE_DUEL_ID) return 'Duel';
+    if (setup.level === LANE_TEST_ID) return 'Lane practice';
+    if (setup.mode === 'labyrinth') return 'Dungeon trials';
+    const category = customCategory(setup.mode, levelById(setup.level));
+    return category === 'campaign' ? 'Sieges' : CUSTOM_CATEGORY_LABEL[category];
+  }
+
+  _customStartGuide(map) {
+    if (map.level === LANE_DUEL_ID) return ['Duel · 1v1', 'Set up a duel against a bot or invite a friend.'];
+    if (map.mode === 'battle-or-ally') return ['Rival Keeps · 2–4 players', 'Set up opposing teams or invite friends by link.'];
+    if (!map.supportsHosting) return ['Solo only', 'Pick a hero and difficulty to start.'];
+    return ['Solo or co-op · ' + map.players + ' players', 'Set up a game with bots or invite friends by link.'];
+  }
+
+  _customMapRow(map, active) {
+    const selected = active?.id === map.id;
+    const displayed = selected ? active : map;
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'custom-map-row' + (selected ? ' selected' : '');
+    const route = map.route;
+    const prefix = route && this._customFilter !== 'all' ? collectionName(route) + ' ' : '';
+    const step = route?.total > 1 ? `${prefix}${route.number}/${route.total} · ` : '';
+    const saved = this._soloSaves?.some(save =>
+      save.map.level === displayed.level && save.map.mode === displayed.mode);
+    const record = soloRecord(displayed, this.selectedDiff);
+    const status = saved ? 'Saved here' : record && map.mode === 'survival' ? 'Best threat ' + record.best
+      : record?.cleared ? 'Cleared' : record ? 'Retry' : '';
+    const otherRule = map.rulesets?.find(rule => (rule.mode || map.mode) !== displayed.mode);
+    const hint = otherRule ? 'Switch rules for ' + otherRule.label
+      : map.rulesets?.map(rule => rule.label).join(' · ') || route?.role || (map.localOnly ? 'Solo preview' : map.rules);
+    row.classList.toggle('solo-played', !!status);
+    row.innerHTML = `<span class="custom-map-icon" aria-hidden="true"><canvas width="48" height="48"></canvas></span>
+      <span><b>${escapeHtml(this._customMapTitle(displayed))}</b><small>${escapeHtml(step + (status || hint || ''))}</small></span>
+      <span class="custom-player-count" aria-label="Players ${displayed.players}">${displayed.players}</span>`;
+    row.setAttribute('aria-pressed', String(selected));
+    row.onclick = () => {
+      this._selectedArcadeMap = map;
+      this._renderCustomRows();
+      this.root.querySelector('#cu-list .selected')?.focus({ preventScroll: true });
+    };
+    return row;
+  }
+
+  _customMapDetail(map, overline) {
+    const route = map.route;
+    const expedition = map.level === CASTLE_FLAGSHIP_ID;
+    const collection = expedition ? 'Expedition' : route ? collectionName(route) : 'Explorations';
+    const step = route?.total > 1 ? ` · ${route.number} of ${route.total}` : '';
+    const title = expedition ? route.title : this._customMapTitle(map);
+    const description = expedition ? scenarioBrief(levelById(map.level), map.mode).blurb : map.description;
+    return `${overline(escapeHtml(collection + step))}
+      <div class="custom-map-preview"></div><h2>${escapeHtml(title)}</h2>
+      <p>${escapeHtml(description)}</p><p id="cu-record" hidden></p>
+      ${map.rules && !map.localOnly ? `<p class="custom-map-rules">${escapeHtml(map.rules)}</p>` : ''}`;
+  }
+
   _renderCustomRows(selectFirst = false) {
     const rooms = this._customView === 'rooms';
     this.root.querySelector('#screen-custom').classList.toggle('cu-rooms', rooms);
@@ -1355,14 +1491,15 @@ export class UI {
     const query = (this.root.querySelector('#cu-search')?.value || '').trim().toLowerCase();
     const roomQuery = rooms ? query : (this._customQueries?.rooms || '').trim().toLowerCase();
     const mapQuery = rooms ? (this._customQueries?.maps || '').trim().toLowerCase() : query;
-    const catalog=this._arcadeMaps();
-    // A reserved category is not a promise that CCD is available to launch.
-    this.root.querySelector('[data-filter="iron-rain"]').hidden=!catalog.some(map=>customCategory(map.mode,levelById(map.level))==='iron-rain');
-    const maps = catalog.filter((map) => {
-      if (this._customFilter !== 'all' && map.route?.key !== this._customFilter) return false;
-      const variants = map.rulesets?.map(rule => rule.label).join(' ') || '';
-      return !mapQuery || `${map.name} ${map.route?.title || ''} ${map.route?.role || ''} ${variants} ${this._modeLabel(map.mode,map.level)} ${levelById(map.level)?.castleFlagship ? 'Custom Castle Defense CCD' : ''}`.toLowerCase().includes(mapQuery);
-    });
+    const catalog = this._arcadeMaps();
+    const sections = this._customSections(catalog, this._customFilter, mapQuery);
+    for (const section of sections) {
+      const filter = this.root.querySelector(`#cu-mode-filters [data-filter="${section.key}"]`);
+      filter.hidden = !section.total;
+      filter.dataset.total = section.total;
+    }
+    this.root.querySelector('#cu-mode-filters [data-filter="all"]').dataset.total = catalog.length;
+    const maps = sections.flatMap(section => section.maps);
     const featured = maps.find(map => map.level === CASTLE_FLAGSHIP_ID);
     this.root.querySelector('#cu-feature').hidden = rooms || !!mapQuery || !featured?.supportsSolo;
     this.root.querySelector('#cu-siege-host').hidden = !featured?.supportsHosting;
@@ -1379,34 +1516,37 @@ export class UI {
       });
     }
     box.replaceChildren();
-    for (const map of maps) {
-      const row = document.createElement('button');
-      row.type = 'button';
-      row.className = `custom-map-row${this._selectedArcadeMap?.id === map.id ? ' selected' : ''}`;
-      const route = map.route;
-      const routeLabel = route ? `${route.title}${route.total > 1 ? ' ' + route.number + '/' + route.total : ''}` : this._modeLabel(map.mode,map.level);
-      const saved = this._soloSaves?.some(save => save.map.id === map.id);
-      const record = soloRecord(map, this.selectedDiff);
-      const status = saved ? 'Saved here' : record && map.mode === 'survival' ? 'Best threat ' + record.best
-        : record?.cleared ? 'Cleared' : record ? 'Retry' : '';
-      row.classList.toggle('solo-played', !!status);
-      row.innerHTML = `<span class="custom-map-icon" aria-hidden="true"><canvas width="48" height="48"></canvas></span><span><b>${escapeHtml(map.name)}</b><small>${routeLabel} · ${escapeHtml(status || route?.role || map.rules || '')}</small></span><span class="custom-player-count" aria-label="Players ${map.players}">${map.players}</span>`;
-      row.setAttribute('aria-pressed', String(map.id === this._selectedArcadeMap?.id));
-      row.onclick = () => { this._selectedArcadeMap = map; this._renderCustomRows(); box.querySelector('.selected')?.focus({preventScroll:true}); };
-      box.appendChild(row);
-      if (!rooms) {
-        const thumbnail = row.querySelector('canvas');
-        thumbnail.dataset.level = map.level;
-        if (this._customThumbObserver) this._customThumbObserver.observe(thumbnail);
-        else this._queueLevelThumb(levelById(map.level), thumbnail, false);
+    const map = this.selectedLobbyMap();
+    for (const section of sections) {
+      if (!section.maps.length) continue;
+      const heading = document.createElement('h3');
+      heading.className = 'custom-section';
+      heading.innerHTML = `${escapeHtml(section.title)} <span>${escapeHtml(section.goal)}</span>`;
+      box.append(heading);
+      for (const scenario of section.maps) {
+        const row = this._customMapRow(scenario, map);
+        box.appendChild(row);
+        if (!rooms) {
+          const thumbnail = row.querySelector('canvas');
+          thumbnail.dataset.level = scenario.level;
+          if (this._customThumbObserver) this._customThumbObserver.observe(thumbnail);
+          else this._queueLevelThumb(levelById(scenario.level), thumbnail, false);
+        }
       }
+    }
+    const guide = this.root.querySelector('#cu-play-guide');
+    guide.hidden = rooms || !map;
+    if (!guide.hidden) {
+      const [label, hint] = this._customStartGuide(map);
+      guide.querySelector('strong').textContent = label;
+      guide.querySelector('span').textContent = hint;
     }
     const games = (this._customGames || []).filter((game) => {
       const open = game.status === 'open';
       if (!open && !['starting', 'in_game'].includes(game.status)) return false;
       if (!roomQuery) return true;
       const setup = publicRoomSetup(game);
-      return `${game.name} ${game.host_name} ${setup.mapName} ${setup.mode} ${setup.difficulty}`.toLowerCase().includes(roomQuery);
+      return `${game.name} ${game.host_name} ${setup.mapName} ${this._customMapTitle(setup)} ${this._customRoomMode(setup)} ${setup.mode} ${setup.difficulty}`.toLowerCase().includes(roomQuery);
     });
     // Refresh and search must drop a room that is no longer listed.
     const fallback = !!this._playBriarfordFromRooms;
@@ -1424,12 +1564,11 @@ export class UI {
       const setup = publicRoomSetup(game);
       const open = game.status === 'open';
       const full = Number(game.players) >= Number(game.max_players || 4);
-      row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(setup.mapName)}<small>${this._modeLabel(setup.mode,setup.level)} · ${(DIFFICULTY[setup.difficulty] || DIFFICULTY.normal).label}</small></span><span class="custom-player-count" aria-label="${game.players || 1} of ${game.max_players || 4} players">${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? (full ? 'Full' : 'Open') : game.status === 'starting' ? 'Starting' : 'In progress'}</span>`;
+      row.innerHTML = `<span><b>${escapeHtml(game.name || `${game.host_name}'s game`)}</b><small>@${escapeHtml(game.host_name || 'unknown')}</small></span><span>${escapeHtml(this._customMapTitle(setup))}<small>${this._customRoomMode(setup)} · ${(DIFFICULTY[setup.difficulty] || DIFFICULTY.normal).label}</small></span><span class="custom-player-count" aria-label="${game.players || 1} of ${game.max_players || 4} players">${game.players || 1}/${game.max_players || 4}</span><span class="custom-status ${open ? 'open' : 'playing'}">${incompatible ? 'Update' : open ? (full ? 'Full' : 'Open') : game.status === 'starting' ? 'Starting' : 'In progress'}</span>`;
       row.setAttribute('aria-pressed', String(game.id === this._selectedCustomGame?.id));
       row.onclick = () => { this._selectedCustomGame = game; this._renderCustomRows(); liveBox?.querySelector('.selected')?.focus({preventScroll:true}); };
       liveBox?.appendChild(row);
     }
-    const map = this.selectedLobbyMap();
     const game = this._selectedCustomGame;
     this.root.querySelector('#cu-detail').classList.toggle('cu-no-room', rooms && !game);
     const resume = this.root.querySelector('#cu-continue');
@@ -1445,9 +1584,9 @@ export class UI {
       const opponent = enemy ? `<span class="scripted-opponent"><span>Computer opponent</span><strong>${escapeHtml(enemy)}</strong></span>` : '';
       const overline = label => `<div class="custom-detail-overline"><span class="modeeyebrow">${label}</span>${opponent}</div>`;
       detail.innerHTML = showGame
-        ? `${overline('LOBBY')}<h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(roomSetup.mapName)} · ${(DIFFICULTY[roomSetup.difficulty] || DIFFICULTY.normal).label}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
+        ? `${overline('LOBBY')}<h2>${escapeHtml(game.name || 'Game')}</h2><p>${escapeHtml(this._customMapTitle(roomSetup))} · ${(DIFFICULTY[roomSetup.difficulty] || DIFFICULTY.normal).label}</p><dl><div><dt>HOST</dt><dd>@${escapeHtml(game.host_name || 'unknown')}</dd></div><div><dt>PLAYERS</dt><dd>${game.players || 1}/${game.max_players || 4}</dd></div></dl>`
         : rooms ? '<h2>Join a lobby</h2><p>Select a listed lobby, or use an invite code.</p>' : map
-          ? `${overline(map.route ? map.route.title + (map.route.total > 1 ? ' · ' + map.route.number + ' of ' + map.route.total : '') : this._modeLabel(map.mode,map.level))}<div class="custom-map-preview"></div><h2>${escapeHtml(map.name)}</h2><p>${escapeHtml(map.description)}</p><p id="cu-record" hidden></p>${map.rules ? `<p class="custom-map-rules">${escapeHtml(map.rules)}</p>` : ''}<dl><div><dt>MODE</dt><dd>${this._modeLabel(map.mode,map.level)}</dd></div><div><dt>PLAYERS</dt><dd>${map.players}</dd></div></dl>`
+          ? this._customMapDetail(map, overline)
           : '<span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p>';
       if (save) {
         // Keep Continue beside the map name, before the longer description.
@@ -3069,8 +3208,8 @@ export class UI {
     setupScreen.classList.toggle('custom-room', !!online && this._customBattle);
     setupScreen.classList.toggle('custom-map-setup', custom && !online && !coop && !share);
     setupScreen.classList.toggle('sharemode', !!share);
-    // The labyrinth has no colony, so the culture step (base look and camp troops) is noise there.
-    setupScreen.classList.toggle('no-colony', mode === 'labyrinth');
+    // A fixed Conquest arena and a hero-only trial have no colony to select.
+    setupScreen.classList.toggle('no-colony', mode === 'labyrinth' || !!mapInfo.conquest);
     setupScreen.classList.remove('room-host', 'room-guest');
     this._loadHeroPortraits();
     const category = this._modeLabel(mode, mapLevel);
@@ -5139,7 +5278,9 @@ export class UI {
     // A successful sign-in or name claim finishes the form. Leave a
     // manually reopened Account panel alone on subsequent profile updates.
     if (signedInNow) this.root.querySelector('#account-card')?.classList.add('hidden');
-    if (this.cb.isMatchLive?.()) return;
+    // A private invite accepts guests. Let the current room own input even
+    // if an optional account finishes loading without a public username.
+    if (this.cb.isMatchLive?.() || this._shareLive) return;
     if (needsUsername) {
       this._accountAccepted = false;
       this.root.querySelector('#account-card')?.classList.remove('hidden');
@@ -5147,7 +5288,6 @@ export class UI {
       setTimeout(() => { if (!usernameForm?.classList.contains('hidden')) usernameInput?.focus(); }, 0);
       return;
     }
-    if (this._shareLive) return;
     if (this._guestSession && !state.signedIn && !needsUsername) return;
     if (this._lastScreen === 'quick' || this._lastScreen === 'daily') return;
     if (state.ready && (state.signedIn || (offlineAllowed && this._offlineAccepted))) {
@@ -5472,13 +5612,13 @@ export class UI {
     }));
   }
 
-  openCastleBots() {
+  openCastleBots(origin) {
     const map = this._selectedArcadeMap;
     if (map?.level !== CASTLE_FLAGSHIP_ID) return;
     this._pickedMapRules[map.id] = 'battle-or-ally';
     const difficulty = this.selectedDiff;
     const roster = ['draco', 'scott', 'sniper', 'tynor'].filter(key => key !== this.selectedHero);
-    this.cb.onLocalLobby?.(this.selectedLobbyMap(), {
+    this._stageLocalLobby(this.selectedLobbyMap(), origin, {
       1: { team: 0 },
       2: { type: 'computer', team: 0, hero: roster[0], difficulty },
       3: { type: 'computer', team: 1, hero: roster[1], difficulty },

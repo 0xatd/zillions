@@ -14,6 +14,8 @@ Use Warcraft III Reforged, World of Warcraft and Dota 2 as references for styliz
 2. Follow the same hero through the title, story, selection, field, ability bar and results. Keep identifying shapes, colors and apparent age consistent. Check the palette in sunlight and a dark room. Avoid shrinking the playable figure into background noise.
 3. Inspect desktop play, the low setting and reduced motion. Keep enemies, allies, danger zones, pickups and walkable surfaces distinguishable through effects and at rest. Include the adjacent screens when changing an atlas. See the [review guide](review-guide.md).
 
+The main menu belongs to Fen’s campaign. The River Gate briefing introduces the city and the first choice in the story. Keep the campaign route visible through briefings, branching choices and saved progress. Show the valley and team controls after the player chooses Battles. Keep other scenarios in Custom Games with a goal for each collection.
+
 These priorities supersede conflicting historical art notes below.
 
 ## Briarford · 2026-12-13

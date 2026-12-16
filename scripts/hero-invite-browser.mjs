@@ -25,7 +25,7 @@ async function client(phone) {
   }, mail.url);
   await page.route('**/*',r => [server.url,mail.url].includes(new URL(r.request().url()).origin)
     ? r.continue() : r.abort());
-  await page.goto(server.url+'/?quality=low&assetBase=',{ waitUntil:'domcontentloaded' });
+  await page.goto(server.url+'/?play=battles&quality=low&assetBase=',{ waitUntil:'domcontentloaded' });
   await page.waitForSelector('#a-friends');
   // Leave the shared 3D Hall renderer running on both clients.
   if (!screens) await page.evaluate(() => { __app.renderer.render = () => {}; });
@@ -38,6 +38,8 @@ const ready = page => page.waitForSelector('#share-ready[aria-pressed=false]:ena
 async function select(page, key, touch) {
   const press = selector => touch ? page.tap(selector) : page.click(selector);
   if (!await page.locator('#room-explore').isVisible()) await press('#match-options summary');
+  for (const id of ['#levelrow','#cultureseg']) assert.ok(await page.isHidden(id), id);
+  assert.doesNotMatch(await page.innerText('#match-options-summary'),/European/);
   await press('#room-explore');
   await page.waitForSelector('#hero-hall[open] canvas');
   assert.ok(!await page.isVisible('#hall-practice'));
@@ -54,6 +56,85 @@ async function select(page, key, touch) {
 }
 try {
   const [host,guest] = await Promise.all([client(false),client(true)]);
+  const released = async () => assert.ok(await host.evaluate(() =>
+    !__app.ui._shareLive && !__app._shareLobby && !__app._tab.ownsLease()
+    && !new URLSearchParams(location.search).has('coop')));
+  // Title invites are a shortcut. Both exits must close the lobby and
+  // return keyboard and gamepad focus to the same button, even on a replay.
+  for (const returning of [false, true]) {
+    await host.evaluate(done => { __app.profile.quickSetupDone = done; }, returning);
+    if (returning) await host.keyboard.press('Enter');
+    else await host.click('#a-friends');
+    await host.waitForSelector('#s-back');
+    assert.ok(await host.evaluate(() => __app.ui._shareLive && __app._tab.ownsLease()));
+    if (returning) await host.click('#s-back');
+    else await host.keyboard.press('Escape');
+    assert.ok(await host.isVisible('#a-friends.is-focus:focus'));
+    await released();
+  }
+  // A reload loses the transient button, but Back must still tear down
+  // the room. Use a real rejoin and a guest invite with no live host.
+  for (const escape of [false,true]) {
+    await host.click('#a-friends');
+    await host.waitForSelector('#share-url');
+    await host.reload({waitUntil:'domcontentloaded'});
+    await host.waitForSelector('#share-url');
+    await host.evaluate(()=>{__app.profile.quickSetupDone=true;});
+    if (escape) await host.keyboard.press('Escape');
+    else await host.click('#s-back');
+    assert.ok(await host.isVisible('#a-join:focus'));
+    await released();
+  }
+  await guest.goto(server.url+'/?coop=abcde23456&custom=1',{waitUntil:'domcontentloaded'});
+  await guest.waitForSelector('#share-back');
+  await guest.evaluate(()=>{
+    __app.profile.quickSetupDone=true;
+    __app.ui.setAccount({enabled:true,ready:true,signedIn:true,needsUsername:true});
+  });
+  assert.ok(await guest.isVisible('#share-back'), 'username hydration leaves a private invite in place');
+  await guest.evaluate(()=>__app.ui.setAccount({enabled:true,ready:true,signedIn:true,username:'guest_fixture'}));
+  assert.ok(await guest.isVisible('#share-back'));
+  await guest.keyboard.press('Escape');
+  await guest.waitForSelector('#a-join:focus');
+  assert.ok(await guest.evaluate(()=>!__app.ui._shareLive && !location.search.includes('coop=')));
+  await host.click('#a-play');
+  for (const escape of [true, false]) {
+    await host.click('#cu-invite');
+    await host.waitForSelector('#s-back');
+    if (escape) {
+      await host.evaluate(() => __app.ui._confirmRoomExit());
+      await host.keyboard.press('Escape');
+      assert.ok(await host.isHidden('#room-confirm'));
+      assert.ok(await host.isVisible('#s-back'));
+      assert.ok(await host.evaluate(() => __app.ui._shareLive && __app._tab.ownsLease()));
+      await host.keyboard.press('Escape');
+    } else await host.click('#s-back');
+    assert.ok(await host.isVisible('#cu-invite:focus'));
+    await released();
+  }
+  const escapeInvite = async trigger => {
+    await host.waitForSelector('#share-url');
+    assert.ok(await host.evaluate(() => __app.ui._shareLive && __app._tab.ownsLease()));
+    await host.keyboard.press('Escape');
+    assert.ok(await host.isVisible(trigger + ':focus'), 'return to ' + trigger);
+    await released();
+  };
+  await host.locator('.custom-map-row').filter({ hasText:'Twin Outposts' }).click();
+  await host.selectOption('#cu-rules', 'practice');
+  await host.click('#cu-stage');
+  await host.selectOption('[data-host-slot="2"]', 'computer');
+  await host.click('#s-invite');
+  await escapeInvite('#cu-stage');
+  await host.click('#cu-back');
+  await host.click('#a-classic');
+  await host.click('#a-host');
+  await escapeInvite('#a-host.is-focus');
+  await host.click('#a-bots');
+  await host.selectOption('[data-host-slot="4"]', 'open');
+  await host.click('#s-invite');
+  await escapeInvite('#a-bots.is-focus');
+  await host.click('#a-front');
+  await host.evaluate(() => { __app.profile.quickSetupDone = false; });
   await host.click('#a-friends');
   await host.click('[data-invite-side=opponents]');
   const link = await host.locator('#share-url').inputValue();

@@ -192,6 +192,28 @@ export function settle(g,u) {
   }
 }
 
+// Near a sealed gate the nearest patch of floor can be on the wrong side.
+// Stay in the caller's room and leave space to see and target both actors.
+export function summonPoint(g,caller,x,z) {
+  const p={x,z,side:caller.side};
+  settle(g,p);
+  const cells=distanceField(grid(g,caller.side),caller);
+  const clearance=3;
+  if (cells[at(p)] && dist(caller,p)>=clearance) return p;
+  let best=caller, nearest=Infinity;
+  for (let i=0;i<cells.length;i++) {
+    if (!cells[i]) continue;
+    const col=i%WIDTH, row=Math.floor(i/WIDTH);
+    if ((col-caller.x)**2+(row-caller.z)**2<clearance**2) continue;
+    const distance=(col-x)**2+(row-z)**2;
+    if (distance<nearest) {
+      best={x:col,z:row};
+      nearest=distance;
+    }
+  }
+  return best;
+}
+
 function route(map,u,goal) {
   const cells = distanceField(map,goal), start=at(u);
   if (cells[start] <= 1) return null;

@@ -18,7 +18,7 @@ try {
     return origin === server.url ? route.continue() : route.abort();
   });
   const open = async () => {
-    await page.goto(server.url+'/?assetBase=&quality=low',{ waitUntil:'domcontentloaded' });
+    await page.goto(server.url+'/?play=battles&assetBase=&quality=low',{ waitUntil:'domcontentloaded' });
     await page.waitForSelector('#a-classic');
   };
   const checkValley = async () => {

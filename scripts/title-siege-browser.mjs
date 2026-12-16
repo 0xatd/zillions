@@ -17,6 +17,9 @@ try {
   page.setDefaultTimeout(90000);
   const tap = id => page.locator(id).tap();
   await page.goto(server.url + '/?assetBase=&quality=low', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#a-story');
+  assert.ok(await page.locator('#a-guided').isHidden());
+  await tap('#a-battles');
   await page.waitForSelector('#a-conquest');
   for (const [width, height] of [[1280,720],[844,390],[568,320],[320,568],[375,667],[390,844]]) {
     await page.setViewportSize({ width, height });

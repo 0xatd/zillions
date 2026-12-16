@@ -22,7 +22,7 @@ async function exercise(method) {
     localStorage.setItem('zillions_graphics_quality','low');
   });
   await page.route('**/*', r=>new URL(r.request().url()).origin===server.url?r.continue():r.abort());
-  await page.goto(server.url+'/?quality=low&assetBase=',{waitUntil:'domcontentloaded'});
+  await page.goto(server.url+'/?play=battles&quality=low&assetBase=',{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.__app?.renderer);
   await page.evaluate(()=>{
     __app.renderer.render=()=>{};

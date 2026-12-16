@@ -18,7 +18,7 @@ try {
   await page.route('**/*',r => new URL(r.request().url()).origin === server.url ? r.continue() : r.abort());
   const card = page.locator('#guided-start');
   async function open() {
-    await page.goto(server.url+'/?quality=low&assetBase=',{waitUntil:'domcontentloaded'});
+    await page.goto(server.url+'/?play=battles&quality=low&assetBase=',{waitUntil:'domcontentloaded'});
     await page.selectOption('#a-hero','sniper');
     await page.selectOption('#a-difficulty','brutal');
     await page.evaluate(()=>{__app._forcedSeed=13800;});

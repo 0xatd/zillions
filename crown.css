@@ -30,7 +30,6 @@ button,select,a{touch-action:manipulation}
 #chronicle i{font:1.35em/.5 var(--book);vertical-align:-.04em}
 #chronicle nav .back i{margin-right:7px}
 #chronicle nav span{color:var(--mint)}
-#chronicle.cover .home-link{display:none}
 #chronicle .warning{background:#572c27;padding:12px var(--pad)}
 #chronicle section{
   min-height:calc(100dvh - var(--nav));padding:clamp(26px,5vh,78px) var(--pad);display:grid;
@@ -45,13 +44,6 @@ button,select,a{touch-action:manipulation}
 #chronicle small,#chronicle cite{display:block;text-transform:uppercase;font:700 clamp(14px,1.06vw,18px)/1.25 var(--ui);color:var(--mint);letter-spacing:.14em}
 #chronicle strong{font:600 22px/1.15 var(--ui);color:var(--gold)}
 #chronicle b{color:var(--gold);font:700 17px var(--ui)}
-#chronicle.cover{
-  background:linear-gradient(90deg,#030a23ec,#071438c7 27%,#0713360a 55%,transparent 67%),
-    linear-gradient(0deg,#05052387,transparent 28%),url(assets/crown/cover.webp) 66% center/cover
-}
-#chronicle.cover section,#chronicle.saves section{display:flex}
-#chronicle.cover h1{font-size:clamp(72px,min(6.3vw,11.7vh),144px);line-height:.95;color:#ffebaa;text-shadow:0 2px #b57025,0 4px 0 #56311b,0 6px 0 #06071a,0 6px 19px #0009;margin:24px 0 30px}
-#chronicle.cover section>div{width:min(40vw,575px)}
 #chronicle .task{margin:clamp(21px,4vh,48px) 0 28px;padding:10px 24px 10px 18px;border-left:4px solid var(--gold);background:linear-gradient(90deg,#161d4adc,#0c16449c 76%,transparent)}
 #chronicle .task p,#chronicle .company p,#chronicle .score p{margin:3px 0;font-size:.93em}
 #chronicle .actions{display:flex;align-items:center;gap:18px 24px;margin-top:25px;flex-wrap:wrap}
@@ -103,23 +95,18 @@ button,select,a{touch-action:manipulation}
 #chronicle .rows button:disabled b{color:#99b2b5}
 #chronicle .rows{margin:26px 0}
 #chronicle .rows small{font-size:14px;letter-spacing:.06em;margin-top:6px}
-#chronicle.saves section{justify-content:center}
+#chronicle.saves section{display:flex;justify-content:center}
 #chronicle.saves .text{width:min(100%,580px)}
 @media(max-width:1000px){
   #chronicle section{grid-template-columns:1fr 1fr;gap:30px}
   #chronicle .actions{gap:15px}
   #chronicle .actions button{padding:12px 18px;min-width:0;gap:14px}
-  #chronicle.cover section>div{width:52vw}
   #chronicle .rows button{padding:12px;gap:10px}
 }
 @media(max-width:760px){
   #chronicle nav{font-size:16px;gap:12px}
   #chronicle nav .home-link,#chronicle nav span{display:none}
   #chronicle section{display:flex;flex-direction:column;align-items:stretch;gap:20px;max-width:590px;margin:auto}
-  #chronicle.cover section{padding-top:clamp(160px,30vh,440px);justify-content:flex-end;margin:0}
-  #chronicle.cover{background-image:linear-gradient(0deg,#050923 10%,#050a27f1 39%,#050a27a8 62%,#050a2700 83%),url(assets/crown/cover.webp);background-position:84% top}
-  #chronicle.cover section>div{width:100%}
-  #chronicle.cover h1{font-size:clamp(49px,14vw,74px);margin:13px 0 18px}
   #chronicle h1{font-size:36px;margin:12px 0}
   #chronicle .lead{font-size:20px}
   #chronicle .aside{font-size:14px;margin-top:15px}
@@ -134,9 +121,6 @@ button,select,a{touch-action:manipulation}
   #chronicle .company,#chronicle .score{margin:16px 0}
 }
 @media(max-height:620px){
-  #chronicle.cover section{padding-block:18px}
-  #chronicle.cover h1{font-size:clamp(44px,5.4vw,70px);margin:12px 0}
-  #chronicle.cover .task{margin:15px 0}
 }
 @media(max-width:359px){
   #chronicle nav{gap:10px;font-size:15px}
@@ -157,7 +141,6 @@ button,select,a{touch-action:manipulation}
 #chronicle .routes small{margin:22px 6px 7px}
 #chronicle .routes strong{margin:0 6px;font:clamp(24px,2.1vw,34px) var(--book)}
 #chronicle .routes p{margin:9px 6px}
-#chronicle nav .home-link{display:inline}
 @media(max-width:760px){
   #chronicle .routes{grid-template-columns:1fr}
   #chronicle .decision{gap:10px;padding:12px}
@@ -165,7 +148,6 @@ button,select,a{touch-action:manipulation}
   #chronicle .company .painting{width:75px}
   #chronicle .company>div{min-width:150px}
   #chronicle nav .home-link{display:none}
-  #chronicle.cover h1{max-width:6.1em}
 }
 @media(max-width:384px){
   #chronicle nav .back{letter-spacing:0}
@@ -190,4 +172,41 @@ button,select,a{touch-action:manipulation}
   #chronicle.results .text p{margin:4px 0}
   #chronicle.results .score{order:2;margin-bottom:0}
   #chronicle.results .actions{margin-top:12px}
+}
+
+/* One trail across briefings, choices and results. */
+#chronicle .nav-path {margin-right:auto}
+#chronicle nav .back{margin-right:0}
+#chronicle nav .route-button {display:flex;gap:24px;align-items:center;height:44px}
+#chronicle nav .markers {display:flex;gap:14px;position:relative;align-items:center;margin-inline:3px}
+#chronicle .markers::before {content:'';position:absolute;width:100%;height:2px;background:#697398}
+#chronicle .markers i {width:10px;height:10px;transform:rotate(45deg);background:#141c44;border:1px solid #8591b2}
+#chronicle .markers i.done {background:var(--mint);border-color:#cdfff0}
+#chronicle .markers i.now {background:var(--gold);border-color:#fff4bc;box-shadow:0 0 0 2px #44240f,0 0 0 3px #ffcc75,0 0 9px #ffd16b}
+#chronicle nav .route-button:hover .markers {filter:brightness(1.4)}
+#chronicle.itinerary section{grid-template-columns:1fr 1fr}
+#chronicle.itinerary ol {margin:0;padding:0;list-style:none}
+#chronicle.itinerary li>div {display:flex;align-items:center;gap:18px;padding:10px 14px;border:1px solid transparent}
+#chronicle.itinerary li.current>div {background:linear-gradient(120deg,#32477bd1,#1724549c);border-color:#ffce6d94;border-radius:5px}
+#chronicle.itinerary li small {margin:clamp(14px,2.5vh,34px) 0 7px 12px}
+#chronicle.itinerary li:first-child small {margin-top:0}
+#chronicle.itinerary li strong {color:#f8efd8;font-size:clamp(20px,1.55vw,26px)}
+#chronicle.itinerary li p {font-size:clamp(14px,1.08vw,19px);margin:.15em 0 0;line-height:1.35}
+#chronicle.itinerary li span {flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;border:1px solid #838daa;color:#cad6ef;font:600 20px var(--ui)}
+#chronicle.itinerary li.current span {background:var(--gold);color:#301a0d;border-color:#fff4b7}
+#chronicle.itinerary li.current strong {color:var(--gold)}
+#chronicle.itinerary li.past span {color:var(--mint);border-color:var(--mint)}
+#chronicle.itinerary .actions {margin-top:36px}
+@media(max-height:780px) {
+  #chronicle.itinerary li>div {padding:7px 12px}
+  #chronicle.itinerary li small {margin-top:12px}
+}
+@media(max-width:900px){
+  #chronicle nav .markers,#chronicle nav .route-button span{display:none}
+}
+@media(max-width:580px) {
+  #chronicle nav {height:auto;min-height:var(--nav);flex-wrap:wrap;gap:8px 14px;padding-block:8px}
+  #chronicle nav .back{letter-spacing:0}
+  #chronicle nav .back i{margin-right:0}
+  #chronicle nav .route-button{height:auto}
 }

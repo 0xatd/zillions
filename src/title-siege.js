@@ -1,3 +1,5 @@
+import { library, bookKey } from './crown/journey.js';
+import { campaignLabel, campaignSynopsis } from './crown/chapters.js';
 import { bindSoloTeams } from './solo-teams.js';
 import { bindHeroHall } from './hero-hall.js';
 import { CONQUEST_ID } from './config.js';
@@ -67,15 +69,44 @@ export function bindSiegeTitle(ui, roster, portraits) {
     q('#a-objective').textContent = classic
       ? 'Break twelve fronts to face the Regent, or choose Team battle to fight rival Keeps.'
       : 'You control one hero. Lead your troops to destroy the enemy Keep.';
-    for (const btn of ui.root.querySelectorAll('#screen-account .is-focus')) btn.classList.remove('is-focus');
-    const play = q(classic ? '#a-solo' : '#a-guided');
-    play.classList.add('is-focus');
-    play.focus({ preventScroll:true });
+    ui.focusTitleButton(classic ? '#a-solo' : '#a-guided');
     showHero();
   }
   q('#a-front').onclick = () => choose(false);
   q('#a-classic').onclick = () => choose(true);
-  q('#a-guided').classList.add('is-focus');
+  const title = q('#screen-account');
+  const readStory = () => {
+    const shelf = library(() => window.localStorage);
+    const run = shelf.load(shelf.active());
+    const [action, label] = campaignLabel(run);
+    q('#a-synopsis').textContent = campaignSynopsis(run);
+    q('#a-story b').textContent = action;
+    q('#a-story small').textContent = label;
+  };
+  readStory();
+  window.addEventListener('pageshow', readStory);
+  window.addEventListener('storage', e => {
+    if (!e.key || e.key.startsWith(bookKey + ':')) readStory();
+  });
+
+  // An invite or shared hero still opens the battle side directly.
+  const search = new URLSearchParams(location.search);
+  const battles = suggested || search.get('play') === 'battles' || search.has('coop') || search.has('replay');
+  title.classList.toggle('story-home', !battles);
+  q(battles ? '#a-guided' : '#a-story').classList.add('is-focus');
+  q('#a-battles').onclick = () => {
+    title.classList.remove('story-home');
+    ui.focusTitleButton('#a-guided');
+  };
+  q('#a-home').onclick = () => {
+    if (classic) choose(false);
+    title.classList.add('story-home');
+    ui.focusTitleButton('#a-battles');
+  };
+  ui.backFromTitle = () => {
+    if (classic) return choose(false);
+    if (!title.classList.contains('story-home')) q('#a-home').click();
+  };
   face.onerror = () => { face.hidden = true; };
   hero.onchange = () => {
     suggested = null;
@@ -108,7 +139,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
     ui.selectedMode = 'campaign';
     ui.selectedLevel = CONQUEST_ID;
     if (!fromRooms) ui.preselectHero(hero.value);
-    if (action === 'link') return ui.cb.onShareInvite?.();
+    if (action === 'link') return ui.inviteFromMenu({ screen:'account', button:'#a-friends' });
     if (action === 'public') return ui.cb.onCustomCreate?.({
       name: 'Briarford · Conquest', mapId: CONQUEST_ID, mode: 'campaign', mapName: 'Conquest — Briarford',
       visibility: 'public', difficulty: ui.selectedDiff, maxPlayers: 4,
@@ -135,10 +166,10 @@ export function bindSiegeTitle(ui, roster, portraits) {
   };
   q('#a-bots').onclick = () => {
     if (!open() || !ui.selectLongSiege()) return;
-    ui.openCastleBots();
+    ui.openCastleBots({ screen:'account', button:'#a-bots' });
   };
   q('#a-host').onclick = () => {
-    if (open() && ui.selectLongSiege()?.supportsHosting) q('#cu-invite').click();
+    if (open() && ui.selectLongSiege()?.supportsHosting) ui.inviteCustomMap({ screen:'account', button:'#a-host' });
   };
 
   const dialog = q('#a-join-dialog'), link = q('#a-link');
@@ -163,6 +194,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
       next.onclick = () => {
         dialog.close();
         if (!login && !needsName) return conquest('link');
+        ui._accountButton = '#a-join';
         q('#account-card').classList.remove('hidden');
         q(needsName ? '#a-username' : '#a-google').focus();
       };

@@ -25,6 +25,7 @@ try {
   assert.equal(await overworld.locator('span').textContent(), 'Overworld');
   assert.equal(await overworld.locator('small').textContent(), 'Coming soon');
   assert.ok(await overworld.isHidden());
+  await page.click('#a-battles');
   for (const selector of ['#a-conquest', '#a-daily', '#a-play']) {
     assert.ok(await page.locator(selector).isVisible(), selector + ' reachable on the title');
   }

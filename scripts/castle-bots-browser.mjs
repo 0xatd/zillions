@@ -20,7 +20,7 @@ try {
     const shot = async label => {
       if (out) await page.screenshot({path:out+'/'+label+(coop?'-phone':'')+'.jpg'});
     };
-    await page.goto(server.url+'/?quality=low&assetBase=',{waitUntil:'domcontentloaded'});
+    await page.goto(server.url+'/?play=battles&quality=low&assetBase=',{waitUntil:'domcontentloaded'});
     await act('#a-classic');
     await shot('title');
     await act('#a-bots');

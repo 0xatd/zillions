@@ -173,11 +173,16 @@ export function shellMarkup() {
       <div id="screen-account" class="shell-screen title-screen">
         <header class="title-identity">
           <span>HERO BATTLES &nbsp; / &nbsp; 1–4 PLAYERS</span><h1>ZILLIONS</h1>
-          <a id="a-story" href="crown.html">
-            <svg viewBox="0 0 34 32" aria-hidden="true"><path d="M6 23h22l3-17-8 9-6-12-6 12-8-9 3 17Zm0 4h22M17 13v6"/></svg>
-            <b>The Last Door</b><small>Play Fen’s story</small><i aria-hidden="true">›</i>
-          </a>
+          <button type="button" id="a-home">‹ &nbsp; Main menu</button>
         </header>
+        <section class="title-campaign" aria-label="Solo campaign">
+          <div class="story-kicker"><svg viewBox="0 0 34 32" aria-hidden="true"><path d="M6 23h22l3-17-8 9-6-12-6 12-8-9 3 17Zm0 4h22M17 13v6"/></svg>Zillions</div>
+          <h1>The Last Door</h1>
+          <p id="a-synopsis"></p>
+          <a id="a-story" href="crown.html">
+            <b>Begin campaign</b><small>Solo · 6 missions</small><i aria-hidden="true">›</i>
+          </a>
+        </section>
         <section class="title-siege" aria-labelledby="a-siege-title">
           <button type="button" id="a-front" hidden>‹ Back to Conquest</button>
           <span class="title-map" id="a-format">CONQUEST &nbsp; / &nbsp; 2 VS 2 &nbsp; / &nbsp; ~5 MIN</span>
@@ -228,7 +233,8 @@ export function shellMarkup() {
           <button type="button" id="a-continue" hidden>Continue</button>
           <button type="button" class="menu-soon" id="a-world" disabled><span>Overworld</span><small>Coming soon</small></button>
           <nav class="title-library" aria-label="Other ways to play">
-            <button type="button" id="a-play">Custom Games</button>
+            <button type="button" id="a-battles">Battles<small>2v2 · Friends or bots</small></button>
+            <button type="button" id="a-play">Custom Games<small>Browse all scenarios</small></button>
             <button type="button" id="a-daily">Daily Siege</button>
             <button type="button" id="a-classic">Iron Rain</button>
           </nav>
@@ -427,7 +433,7 @@ export function shellMarkup() {
           </nav>
           <section id="cu-feature" aria-labelledby="cu-feature-name" hidden>
             <div>
-              <h2 id="cu-feature-name">The Long Siege <span>Iron Rain · About 2 hours</span></h2>
+              <h2 id="cu-feature-name">Iron Rain <span>About 2 hours</span></h2>
               <p>Break 12 invasion fronts and defeat the Regent.</p>
             </div>
             <button type="button" id="cu-siege" aria-label="Start solo in The Long Siege">Play Long Siege</button>
@@ -436,13 +442,14 @@ export function shellMarkup() {
         </div>
         <aside class="custom-nav">
           <div class="custom-filter-group" id="cu-mode-filters">
-            <span>COLLECTIONS</span>
-            <button class="custom-filter sel" aria-pressed="true" data-filter="all" type="button">All</button>
+            <span>Collections</span>
+            <button class="custom-filter sel" aria-pressed="true" data-filter="all" type="button">All maps</button>
             <button class="custom-filter" aria-pressed="false" data-filter="campaign" type="button">Sieges</button>
-            <button class="custom-filter" aria-pressed="false" data-filter="iron-rain" type="button" hidden>Iron Rain</button>
-            <button class="custom-filter" aria-pressed="false" data-filter="outposts" type="button">Twin Outposts</button>
-            <button class="custom-filter" aria-pressed="false" data-filter="labyrinth" type="button">Trials</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="labyrinth" type="button">Dungeon trials</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="outposts" type="button">Lane battles</button>
             <button class="custom-filter" aria-pressed="false" data-filter="survival" type="button">Survival</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="iron-rain" type="button" hidden>Iron Rain</button>
+            <button class="custom-filter" aria-pressed="false" data-filter="explore" type="button" hidden>Explorations</button>
           </div>
           <label>SEARCH<input id="cu-search" placeholder="Map or host" autocomplete="off"></label>
 
@@ -464,18 +471,19 @@ export function shellMarkup() {
           <div class="mphint" id="cu-note" role="status"></div><button class="tbtn" id="cu-sign-in" type="button" hidden>Open Account</button>
         </main>
         <aside class="custom-detail" id="cu-detail">
+          <label id="cu-opponent" hidden>Rules
+            <select id="cu-rules" aria-label="Map rules"></select>
+          </label>
           <div id="cu-detail-copy"><span class="modeeyebrow">MAP</span><h2>Choose a map</h2><p>Pick a map and a mode, then play alone or with a friend.</p></div>
           <button id="cu-continue" type="button" class="menubtn" hidden>Continue</button>
           <div class="play-match" id="play-match">
             <details id="cu-pick-diff"><summary>Difficulty · <b id="cu-diff-name">Normal</b></summary>
             <div class="diffseg" id="play-diff"></div></details>
             <details id="cu-pick-hero"><summary><canvas id="cu-selected-preview" aria-hidden="true"></canvas>Change hero · <b id="cu-hero-name"></b></summary><div class="herorow" id="play-heroes"></div></details>
-            <label id="cu-opponent" hidden>Rules
-              <select id="cu-rules" aria-label="Map rules"></select>
-            </label>
           </div>
         </aside>
         <footer class="custom-actions">
+          <div id="cu-play-guide" hidden><strong></strong><span></span></div>
           <button class="menubtn primary" id="cu-join" type="button" disabled>Play solo</button>
           <button class="menubtn" id="cu-stage" type="button">Set up game</button>
           <button class="menubtn" id="cu-create" type="button" disabled>Host game</button>
@@ -491,7 +499,17 @@ export function shellMarkup() {
         <div id="screen-lobby" class="hidden"></div>
       </div>
 
-      <div id="screen-credits" class="shell-screen hidden"><div class="setuphead"><button class="tbtn info-back" type="button">Back</button><h2>Credits</h2></div><div class="howto stats glass"><b>ZILLIONS</b><br>Created by 0xatd and the Taborlin agent crew.<br><br>Impact sounds by Kenney (kenney.nl), dedicated to the public domain under CC0.<br><br>Menu type is Rajdhani by the Indian Type Foundry, under the SIL Open Font License.<br><br>Humanity has one city left. The dead have every world.</div></div>
+      <div id="screen-credits" class="shell-screen hidden">
+        <div class="setuphead"><button class="tbtn info-back" type="button">Back</button><h2>Credits</h2></div>
+        <section class="credits-page">
+          <h3>Zillions</h3>
+          <p>Created by 0xatd and the Taborlin agent crew.</p>
+          <h4>Sound</h4>
+          <p>Impact sounds by Kenney (kenney.nl), dedicated to the public domain under CC0.</p>
+          <h4>Type</h4>
+          <p>Menus use Rajdhani by the Indian Type Foundry, under the SIL Open Font License.</p>
+        </section>
+      </div>
 
       <div id="screen-share" class="shell-screen hidden">
         <div class="setuphead"><button class="tbtn" id="share-back" type="button">Back</button><h2 id="share-title">Join a siege</h2></div>

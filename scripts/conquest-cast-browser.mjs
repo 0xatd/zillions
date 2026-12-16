@@ -11,7 +11,7 @@ try {
   const page = await browser.newPage({ viewport:{width:1280,height:720}, reducedMotion:'reduce' });
   const errors = [];
   page.on('pageerror',error=>{errors.push(error);console.error(error);});
-  await page.goto(server.url+'/?quality=low&assetBase=',{waitUntil:'domcontentloaded'});
+  await page.goto(server.url+'/?play=battles&quality=low&assetBase=',{waitUntil:'domcontentloaded'});
   await page.selectOption('#a-hero','sniper');
   await page.click('#a-conquest');
   await page.waitForFunction(()=>window.__app?.game?.conquest && !__app._startLock && !__app._loadingZoom);

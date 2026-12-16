@@ -149,8 +149,11 @@ test('each returning key has a distinct Briarford identity and keeps its origina
     assert.equal(field.name,name);
     assert.ok(stories[h.key].story.includes(name),name);
     assert.ok(trialPractice(h.key).includes(h.name.split(' ')[0]), h.name);
-    assert.ok(trialPractice(h.key).includes(name), name);
-    if (legacy.includes(h)) assert.ok(trialPractice(h.key).includes('In Conquest, ' + name), name);
+    const tip = trialPractice(h.key);
+    const trialKit = h.abilities || [h.ability];
+    assert.ok(trialKit.some(spell => tip.includes(spell.name)), h.name);
+    if (legacy.includes(h)) assert.ok(!tip.includes(name), name);
+    assert.doesNotMatch(tip, /Briarford|Conquest/);
     if (films[h.key]) assert.ok(films[h.key].includes(name),name);
   }
   const fieldCopy = JSON.stringify([stories,films,clashes.map(row => row[2])]);
