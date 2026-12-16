@@ -122,6 +122,17 @@ test('Fen slows a cluster, doubles the line finisher, shields allies and leaves 
   assert.ok(g.zones.some(p=>p.kind==='slow' && dist(p,start)===0));
 });
 
+test('a directional cast aimed at a rival near an arena corner stays on the cursor line',()=>{
+  const {g,h,foe,cast}=duel('sniper');
+  Object.assign(h,{x:3,z:10});
+  Object.assign(foe,{x:5,z:6});
+  cast(3);
+  assert.equal(foe.hp,foe.maxHp-165);
+  const shot=g.events.find(e=>e.type==='cast');
+  assert.equal(shot.tz,3);
+  assert.equal(shot.tx,6.5);
+});
+
 test('Pell can slam, draw attacks, protect a partner, and extend crowd control',()=>{
   const {h,cast,foe,ally}=duel('turtle');
   cast(0);

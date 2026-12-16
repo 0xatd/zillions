@@ -121,8 +121,15 @@ function route(g,u,goal) {
 export function direction(a,b,range,extend=false) {
   const d = dist(a,b);
   if (!d) return place(a);
-  const k = extend ? range/d : Math.min(1,range/d);
-  return point(a.x+(b.x-a.x)*k, a.z+(b.z-a.z)*k);
+  const dx=b.x-a.x, dz=b.z-a.z;
+  let k=extend ? range/d : Math.min(1,range/d);
+  // Clip a line to the first boundary it meets. Clamping its end on just
+  // one axis rotates the cast away from the cursor near an arena corner.
+  if (extend) {
+    if (dx) k=Math.min(k,((dx>0 ? WIDTH-3 : 3)-a.x)/dx);
+    if (dz) k=Math.min(k,((dz>0 ? DEPTH-3 : 3)-a.z)/dz);
+  }
+  return point(a.x+dx*k,a.z+dz*k);
 }
 
 export function walk(g,u,to) {
