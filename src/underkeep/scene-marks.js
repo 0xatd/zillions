@@ -38,7 +38,7 @@ const fragmentShader=`
       color=mix(vec3(.011,.014,.066),tint,clouds*clouds*.62);
       float dashes=step(-.41,cos(angle*33.))*line;
       color+=dashes*tint;
-      shade=.527+.212*clouds+dashes*.39;
+      shade=.336+.271*clouds+dashes*.34;
     } else if(shape<2.5){
       float darts=pow(.5+.5*cos(angle*4.),36.);
       float ring=abs(.875-r);
@@ -89,7 +89,7 @@ export function markers(world,visible) {
   return (api,g,h,units,actors,time)=>{
     n=0;
     clock.value=time;
-    for(const b of g.brush)disc(b,b.r,0x53b5ec,1);
+    for(const b of g.brush)disc(b,b.r,0x20d1cf,1);
     for(const b of g.bases)disc(b,b.r,colors[b.side],4,1);
     for(const p of g.shrines)disc(p,p.r,p.side<0?0xce9eff:colors[p.side],4);
     disc(g.vault,g.vault.r,g.vault.open?0xff8025:0xffca51,4,1,g.vault.defeated?.21:.673);

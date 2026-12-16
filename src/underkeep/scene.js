@@ -93,7 +93,7 @@ export async function createScene(canvas,initial,seat) {
     render(g,dt) {
       if(closed||!view.rect)return;
       const calm=reduced.matches;
-      dt=Math.min(.1,dt);
+      dt=THREE.MathUtils.clamp(dt,0,.1);
       elapsed+=dt;
       const t=calm?0:elapsed;
       const hero=g.heroes[seat];
@@ -107,7 +107,7 @@ export async function createScene(canvas,initial,seat) {
         if(g.time-e.time>.44)continue;
         // Never reveal someone in cover through a floating number or a cue.
         if(e.type==='strike'&&!seen(e.target))continue;
-        if(e.type==='ping'?e.side===hero.side:seen(e.source)||['capture','slain','unlock'].includes(e.type))events.push(e);
+        if(e.type==='ping'?e.side===hero.side:seen(e.source)||g.bases.some(b=>b.id===e.source)||['capture','slain','unlock'].includes(e.type))events.push(e);
       }
       actors.update(units,events,g,dt,elapsed,calm,view.visible);
       const point=actors.live.get(hero.id)?.node.position||hero;
@@ -117,7 +117,7 @@ export async function createScene(canvas,initial,seat) {
       rim.position.set(point.x+1.1,3.25,point.z+1.89);
       rim.intensity=hero.hp>0?23:0;
       kindle(view.at,t,dt,calm);
-      dungeon(g,t,point,hero.hp>0);
+      dungeon(g,t,point,hero.hp>0,actors.live);
       fire(t,view,hero);
       souls(t,view,hero);
       fx.update(api,g,hero,units,actors.live,events,objective(g,seat),elapsed,calm);

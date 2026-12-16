@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { blooms } from './scene-bloom.js';
+import { altars } from './scene-altars.js';
 import { Stonework, facing } from '../briarford-heraldry.js';
 import { protectSight } from '../briarford-clearance.js';
 import { TAU, shade, sides } from '../captains/sculpt.js';
@@ -202,6 +204,8 @@ export function undercroft(world,g,lights,blue,paint) {
   }
   for(const base of g.bases)add(refuge(base.side,blue));
   pylons(world,blue);
+  const pollen=blooms(world,g.brush,add);
+  const jewels=altars(world,g,blue,add);
   world.add(mosaic(g,lights,paint));
   const seal=lock();
   const {x:vx,z:vz}=g.vault;
@@ -209,8 +213,10 @@ export function undercroft(world,g,lights,blue,paint) {
   add(seal);
   const glow=new THREE.PointLight(0xffa22e,0,12,1.75);
   world.add(glow);
-  return (state,time,h,alive)=>{
+  return (state,time,h,alive,actors)=>{
     seal.visible=!state.vault.open;
+    pollen(time);
+    jewels(state,actors,time);
     for(const w of walls)w.userData.keepViewer.set(h.x,1.071,h.z,alive?1.33:0);
     glow.position.set(vx-.62,3.19,vz+1.35);
     glow.intensity=state.vault.defeated?0:state.vault.open?24:36;

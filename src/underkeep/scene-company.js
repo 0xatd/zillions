@@ -48,13 +48,21 @@ function dress(u) {
   return a;
 }
 
-function move(a,u,now,dt,calm,won) {
+function move(a,u,now,dt,calm,won,tell) {
   const pos=a.node.position,rot=a.node.rotation;
   const dx=u.x-pos.x,dz=u.z-pos.z;
   const travel=Math.hypot(dx,dz);
   const snap=calm||travel>3.6||a.down;
   const d=snap?1:1-Math.exp(-dt*30);
   pos.set(pos.x+dx*d,0,pos.z+dz*d);
+  if(a.leap&&!calm) {
+    const f=clamp((now-a.cast)/.253);
+    if(f>=1||!u.hp)a.leap=null;
+    else {
+      const {x,z,high}=a.leap;
+      pos.set(x+(u.x-x)*f,Math.sin(f*Math.PI)*(high?1.86:.37),z+(u.z-z)*f);
+    }
+  }
   const turn=u.facing-rot.y;
   rot.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(snap?1:1-Math.exp(-dt*22));
   a.walk+=((u.moving?1:0)-a.walk)*(1-Math.exp(-dt*17));
@@ -68,7 +76,7 @@ function move(a,u,now,dt,calm,won) {
   a.pose({time:now,offset:u.id*7.279%31,move:a.walk,phase:a.stride/a.strideLength,
     down:a.down,hit,fromLastPose:true,reduced:calm,shroud:u.hidden?1:0,triumph:won?1:0,
     charge:age<release?clamp(age/release):0,recovery:age>=release?clamp(1-(age-release)/.35):0,
-    cast:clamp(1-(now-a.cast)/.64),skill:a.skill});
+    cast:tell?clamp((tell.end-tell.time)/1.5):clamp(1-(now-a.cast)/.64),skill:a.skill});
 }
 
 export function company(world) {
@@ -91,7 +99,7 @@ export function company(world) {
         a.node.position.set(u.x,0,u.z);
         a.node.rotation.set(0,u.facing,0);
         a.node.scale.copy(a.scale);
-        Object.assign(a,{hp:u.hp,hurt:-2,cast:-2,attack:-2,skill:'',down:0,stride:0,walk:0,death:null});
+        Object.assign(a,{hp:u.hp,hurt:-2,cast:-2,attack:-2,skill:'',down:0,stride:0,walk:0,death:null,leap:null});
       }
       a.node.visible=onscreen(u.x,u.z);
       for(const e of events) {
@@ -100,9 +108,12 @@ export function company(world) {
         if(e.type==='dodge'||e.type==='cast') {
           a.skill=e.type==='dodge'?'windstep':action[u.key]?.[e.slot]||'';
           a.cast=now;
+          const dash=e.type==='dodge'||e.slot===({sniper:1,turtle:0,danny:3,lina:2,axe:3})[u.key];
+          a.leap=dash?{x:e.x,z:e.z,high:e.type!=='dodge'&&(u.key==='turtle'||u.key==='axe')}:null;
         }
       }
-      move(a,u,now,dt,calm,g.outcome?.winner===u.side);
+      const tell=u.kind==='boss'&&g.zones.find(z=>z.kind==='danger'&&z.source===u.id);
+      move(a,u,now,dt,calm,g.outcome?.winner===u.side,tell&&{end:tell.end,time:g.time});
     }
     // Removed creatures fall briefly and return to a per-costume pool.
     // Crossing into cover instead removes both body and silhouette at once.

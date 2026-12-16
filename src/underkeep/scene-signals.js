@@ -1,4 +1,5 @@
 import { markers } from './scene-marks.js';
+import { effects } from './scene-effects.js';
 import { HEROES } from './heroes.js';
 
 const gilt='#ffdd65',mint='#74f9cd',red='#ff546a',dark='#0e0a24',ivory='#fff5cd';
@@ -25,7 +26,7 @@ function key(c,x,y) {
 function status(c,view,h,u,a,hover,units) {
   if(!u.hp||!a.node.visible)return;
   const avatar=u.kind==='hero',boss=u.kind==='boss',me=h.id===u.id;
-  const pos=a.node.position,head=view.project(pos.x,pos.z,a.height+.22);
+  const pos=a.node.position,head=view.project(pos.x,pos.z,a.height+(u.treasure?1.19:.22));
   const w=avatar?67:boss?122:37,hh=avatar?6:boss?7:4;
   if(avatar)for(const other of units) {
     if(!other.hp||other.id===u.id||other.kind!=='hero')continue;
@@ -68,8 +69,8 @@ function guide(c,view,h,goal,time) {
   if(!goal||!h.hp||!Number.isFinite(goal.x)||Math.hypot(goal.x-h.x,goal.z-h.z)<3.3)return;
   const {width:w,height:d}=view.rect;
   const p=view.project(goal.x,goal.z,1.55),dx=p.x-w*.5,dy=p.y-d*.46;
-  const f=Math.min(1,(w*.5-48)/Math.abs(dx),(dy<0?d*.46-112:d*.54-174)/Math.abs(dy));
-  if(f>=1)return;
+  const f=Math.min(1,(w*.5-48)/Math.abs(dx),(dy<0?d*.46-112:d*.54-Math.min(199,d*.293))/Math.abs(dy));
+  if(f>=1||Math.hypot(goal.x-h.x,goal.z-h.z)<9&&p.x>36&&p.x<w-36&&p.y>95&&p.y<d-134)return;
   const x=w*.5+dx*f,y=d*.46+dy*f;
   c.save();c.translate(x,y);
   c.rotate(f<1?Math.atan2(dy,dx)-Math.PI/2:0);
@@ -102,6 +103,7 @@ export function signals(canvas,world,view) {
   layer.style.cssText='position:fixed;pointer-events:none;z-index:2';
   canvas.parentNode.append(layer);
   const c=layer.getContext('2d'),ground=markers(world,view.visible);
+  const fx=effects(c,view,label);
   let markAt=null,time=0;
   function size(rect,ratio) {
     layer.width=Math.round(rect.width*ratio);layer.height=Math.round(rect.height*ratio);
@@ -122,12 +124,20 @@ export function signals(canvas,world,view) {
       c.globalAlpha=1;
     }
     target(c,view,api,h);
+    // Fixed labels yield to live bars, particularly when a group joins
+    // its carrier at home or fights directly over a camp's upper lip.
+    const heads=units.filter(u=>u.hp&&actors.get(u.id).node.visible).map(u=>{
+      const a=actors.get(u.id),p=a.node.position;
+      return view.project(p.x,p.z,a.height+(u.treasure?1.19:.22));
+    });
+    const open=p=>!heads.some(q=>Math.abs(q.x-p.x)<85&&Math.abs(q.y-p.y)<41);
     for(const b of g.bases) {
       const p=view.project(b.x,b.z-b.r-2.5);
-      label(c,b.name,p.x,p.y,team[b.side],16);
+      if(open(p))label(c,b.name,p.x,p.y,team[b.side],16);
     }
     for(const shrine of g.shrines) {
-      const p=view.project(shrine.x,shrine.z-shrine.r-.67);
+      const p=view.project(shrine.x,shrine.z-shrine.r-.67,3.65);
+      if(!open(p)&&!shrine.progress)continue;
       label(c,shrine.contested?'Contested':shrine.name,p.x,p.y,team[shrine.side]||ivory,16);
       if(shrine.progress>0&&shrine.claimant>=0) {
         c.fillStyle=dark;c.fillRect(p.x-46,p.y+9,92,7);
@@ -137,14 +147,16 @@ export function signals(canvas,world,view) {
     for(const camp of g.camps) {
       if(!view.visible(camp.x,camp.z))continue;
       const p=view.project(camp.x,camp.z-5);
+      if(!open(p))continue;
       const title=camp.alive?(camp.kind==='key'?'Key camp':'Gold camp'):Math.ceil(camp.respawn)+'s';
       label(c,title,p.x,p.y,camp.alive?gilt:'#c8bfe2',15);
       if(camp.alive&&camp.kind==='key')key(c,p.x-48,p.y);
     }
     if(!g.vault.open) {
       const p=view.project(g.vault.x,g.vault.z-1.91,1.9);
-      label(c,'Warden’s vault',p.x,p.y,gilt,17);
+      if(open(p))label(c,'Warden’s vault',p.x,p.y,gilt,17);
     }
+    fx(g,h,events,units,t,calm);
     guide(c,view,h,goal,clock);
     for(const u of units)status(c,view,h,u,actors.get(u.id),api.hover,units);
   }
