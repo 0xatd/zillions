@@ -26,7 +26,7 @@ const loot=['tonic','ward','thorn','brooch','boots','amber','talon','oak','blood
 // An img element gets filtered when scaled down in Chromium, while a
 // repeating CSS sprite can alias at the size of a pack slot.
 function tile(sheet,index,columns,rows) {
-  const bleed=sheet==='treasure'?5:1;
+  const bleed=1;
   const size=100+bleed*2;
   const left=-(index%columns)*size-bleed;
   const top=-Math.floor(index/columns)*size-bleed;
@@ -50,17 +50,32 @@ export function equipment(key) {
   return tile('treasure',loot.indexOf(key),4,3);
 }
 
-const lines = {
-  wave:'M2 8Q6 1 12 8T22 8M2 14Q6 7 12 14T22 14M2 20Q6 13 12 20T22 20',
-  crown:'M2 7L7 11 12 4 17 11 22 7 19 17H5ZM6 20H18',
-  coin:'M21 12a9 9 0 1 1-18 0a9 9 0 1 1 18 0ZM12 7L16 12 12 17 8 12Z',
-  flag:'M5 21V3M5 5Q9 2 13 5T21 5V15Q17 18 13 15T5 15',
-  shield:'M12 2L21 6Q21 17 12 22Q3 17 3 6ZM12 6V17',
-  heart:'M12 21C7 17 2 12 2 8C2 2 9 1 12 6C15 1 22 2 22 8C22 12 17 17 12 21Z',
-  pause:'M8 5V19M16 5V19',
-  cross:'M5 5L19 19M5 19L19 5',
-  focus:'M20 12a8 8 0 1 1-16 0a8 8 0 1 1 16 0ZM12 1V7M12 17V23M1 12H7M17 12H23',
+// Small status marks use a solid silhouette, shaded facet and glint. Avoid
+// gradients with shared SVG IDs because the coin appears once per reward.
+const marks = {
+  wave:['M1 9Q5 0 12 4T23 3Q21 11 12 8T1 9ZM1 15Q5 6 12 10T23 9Q21 17 12 14T1 15ZM1 21Q5 12 12 16T23 15Q21 23 12 20T1 21Z',
+    'M12 4Q19 8 23 3Q21 11 12 8ZM12 10Q19 14 23 9Q21 17 12 14ZM12 16Q19 20 23 15Q21 23 12 20Z'],
+  crown:['M1 5L7 10 12 2 17 10 23 5 20 17H4ZM4 18H20V21H4Z',
+    'M1 5L7 10 4 17ZM12 2L17 10 12 16ZM23 5L20 17H15ZM4 20H20V21H4Z','M12 3L8 12 11 10Z'],
+  coin:['M8 1H16L23 8V16L16 23H8L1 16V8Z',
+    'M23 8V16L16 23H8L2 16 9 19 16 18 20 14ZM12 5L18 12 12 18 6 12Z','M2 10L9 2H16L9 6ZM12 8L15 12 12 16 9 12Z'],
+  flag:['M3 22V3L5 1 7 3V4Q11 1 15 4L22 3V15Q18 17 14 15L7 16V22Z',
+    'M11 3L15 4V15L11 14ZM5 13H7V22H5Z','M7 4L11 3V5L7 7ZM15 4L22 3 15 7Z'],
+  shield:['M12 1L22 5 20 15 12 23 4 15 2 5Z',
+    'M12 5L19 7 17 14 12 19ZM4 15L12 19 20 15 12 23Z','M3 5L12 1 21 5 12 4Z'],
+  heart:['M12 22L1 11V5L6 2 12 6 18 2 23 5V11Z',
+    'M1 11L12 17 23 11 12 22ZM12 6L18 2 12 12Z','M2 6L6 3 9 5 3 9Z'],
+  pause:['M4 4H10V20H4ZM14 4H20V20H14Z','M8 7L10 4V20H4L8 17ZM18 7L20 4V20H14L18 17Z',
+    'M4 4H10L4 9ZM14 4H20L14 9Z'],
+  cross:['M2 5L5 2 12 9 19 2 22 5 15 12 22 19 19 22 12 15 5 22 2 19 9 12Z'],
+  focus:['M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14M12 8L16 12 12 16 8 12Z'],
 };
+
 export function sigil(name) {
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name === 'pause' ? 4 : 1.8}" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${lines[name]}"/></svg>`;
+  const [body,shade,shine] = marks[name];
+  return `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="${body}"/>
+    ${shade ? `<path fill="#9a2417" opacity=".54" d="${shade}"/>` : ''}
+    ${shine ? `<path fill="#fff6bb" d="${shine}"/>` : ''}
+  </svg>`;
 }

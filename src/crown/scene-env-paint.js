@@ -28,7 +28,8 @@ export function avenue(c,road,x,bend,rand) {
     const off=.18*Math.sin(z*1.7)+.117*Math.sin(z*4.28)+.154*(rand()-.5);
     c.lineTo(x+bend(z)+off,z);
   }
-  for(const [width,alpha] of [[7.84,.16],[6.96,.29],[6.15,.42],[5.32,.73],[4.42,.89]]) {
+  for(const [width,alpha] of [[7.72,.08],[7.23,.14],[6.89,.19],[6.42,.23],
+    [6.014,.25],[5.563,.34],[5.04,.58],[4.612,.74],[4.239,.98]]) {
     c.lineWidth=width;
     c.globalAlpha=alpha;
     c.stroke();
@@ -55,10 +56,10 @@ export function wetStone(c,rand,x,z,w,d,tint) {
   wash.addColorStop(1,tint+'47');
   c.fillStyle=wash;
   c.fillRect(-1.1,-1.1,2.2,2.2);
-  for(let i=0;i<32;i++) {
+  for(let i=0;i<13;i++) {
     const u=rand()-.5,v=rand()-.5;
     c.fillStyle=i%9?tint+'3a':'#ffe4c27a';
-    c.fillRect(u*1.18-v*.35,v*2,.057+rand()*.38,.028/d+rand()*.034);
+    c.fillRect(u*1.18-v*.35,v*2,.074+rand()*.41,.041/d+rand()*.033);
   }
   c.restore();
 }

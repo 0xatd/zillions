@@ -1,7 +1,7 @@
 // North is screen up. Paint terrain and brush once, independently of the
 // changing gates, enemies, pickups and camera. World units on both layers.
 const WIDTH = 80, HEIGHT = 64;
-const parchment = new WeakMap();
+const terrainCache = new WeakMap();
 
 export function mapPoint(canvas,event) {
   const rect = canvas.getBoundingClientRect();
@@ -17,7 +17,7 @@ function diamond(p,x,z,r,color) {
   p.fillStyle=color; p.fill();
 }
 function terrain(canvas,g,delve) {
-  const cache=parchment.get(canvas);
+  const cache=terrainCache.get(canvas);
   if (cache?.game===g) return cache.paper;
   const paper=document.createElement('canvas');
   paper.width=canvas.width;paper.height=canvas.height;
@@ -27,61 +27,53 @@ function terrain(canvas,g,delve) {
   let seed=374;
   const random=()=>((seed=seed*16807%2147483647)/2147483647);
 
-  // The open floor is lighter than impassable masonry. Roads appear in
-  // ochre so a crossing is still visible under the two colors of troops.
-  p.fillStyle=delve?'#3e4949':'#233d30';
+  // Large blocks of color survive the shrink to 100px at laptop sizes.
+  // Reserve the brightest greens and yellows for troops and objectives.
+  p.fillStyle=delve?'#414c7b':'#24644f';
   p.fillRect(0,0,WIDTH,HEIGHT);
   if (!delve) {
-    for (let i=0;i<420;i++) {
+    for (let i=0;i<195;i++) {
       const x=random()*WIDTH, z=random()*wall;
       const outer=x<14 || x>66;
-      circle(p,x,z,random()*3+1,outer?'#081e1ac0':random()>.5?'#75854248':'#0b262141');
-      if (outer) circle(p,x,z-.8,random()*2,'#7f93483b');
+      const size=random()*3+2;
+      diamond(p,x,z,size,outer?'#102a39':'#307547');
+      diamond(p,x,z-size*.2,size*.83,outer?'#16463f':'#20614b');
     }
-    p.fillStyle='#3d3531';
+    p.fillStyle='#39436a';
     p.fillRect(0,wall,WIDTH,HEIGHT-wall);
     for (const [i,x] of g.lanes.entries()) {
       p.beginPath();
       for (let z=0;z<wall;z++) p.lineTo(x+Math.sin(z*.247+i*.61)*Math.sin(z*.11+i)*1.2,z);
       p.lineTo(x,wall);
       p.lineTo(x,HEIGHT);
-      for (const [w,c] of [[5.4,'#19201c'],[4.5,'#7e704d'],[3.6,'#594b37']]) {
+      for (const [w,c] of [[6,'#15233b'],[4.8,'#b7783e'],[3.4,'#8a5a46']]) {
         p.lineWidth=w;p.strokeStyle=c;p.stroke();
       }
-      circle(p,x,wall-5,3.6,'#85724b');
-      circle(p,x,wall-5,3,'#514232');
+      diamond(p,x,wall-5,4,'#de9441');
+      diamond(p,x,wall-5,3.1,'#835345');
     }
-  }
-  p.lineWidth=.2;
-  p.strokeStyle='#cabf9926';
-  for (let z=wall;z<HEIGHT;z+=3.3) for (let x=-random()*4;x<WIDTH;x+=4.7) {
-    p.strokeRect(x,z,4.7,3.3);
-  }
-  for (let i=0;i<4200;i++) {
-    p.fillStyle=random()>.4?'#d5bc7a29':'#0b131941';
-    p.fillRect(random()*WIDTH,random()*HEIGHT,random()*1.2,.47);
   }
   for (const b of g.brush) {
-    circle(p,b.x,b.z,b.r,delve?'#275470':'#173c2c');
-    for(let i=0;i<18;i++){
-      const angle=random()*6.28,r=random()*b.r;
-      circle(p,b.x+Math.sin(angle)*r,b.z+Math.cos(angle)*r,.8,delve?'#5dacc5aa':'#769a4bbd');
+    circle(p,b.x,b.z,b.r,delve?'#165089':'#155038');
+    for(let i=0;i<7;i++) {
+      const angle=i*.9,r=random()*b.r*.9;
+      diamond(p,b.x+Math.sin(angle)*r,b.z+Math.cos(angle)*r,1.15,delve?'#468dc6':'#52a543');
     }
   }
-  parchment.set(canvas,{game:g,paper});
+  terrainCache.set(canvas,{game:g,paper});
   return paper;
 }
 
 function structure(p,s,delve) {
   const x=s.x-s.w/2,z=s.z-s.d/2;
   const rampart=s.kind==='wall' && delve;
-  const color=rampart?'#131e24':s.kind==='gate'?'#f5b257':
-    s.side===0?'#479b8b':s.side===1?'#cb563c':'#cabe93';
+  const color=rampart?'#101333':s.kind==='gate'?'#ffb528':
+    s.side===0?'#28b498':s.side===1?'#ff5938':'#cabe93';
   p.fillStyle=color;
   p.fillRect(x,z,s.w,s.d);
-  p.lineWidth=.5;p.strokeStyle=rampart?'#847760':'#151c1e';
+  p.lineWidth=.5;p.strokeStyle=rampart?'#808fde':'#13122e';
   p.strokeRect(x,z,s.w,s.d);
-  p.fillStyle=rampart?'#040b10':'#fff1a179';
+  p.fillStyle=rampart?'#6174bc':'#fff1a179';
   p.fillRect(x+.2,z+.2,s.w-.4,.47);
   if (s.kind==='keep') {
     diamond(p,s.x,s.z,3.6,'#1d302a');
@@ -112,7 +104,7 @@ export function drawMap(canvas,g,scene) {
     diamond(p,item.x,item.z,r,color);
   }
   // A thin frame follows camera pan and zoom behind the unit markers.
-  p.lineWidth=.55; p.strokeStyle='#daf8f4ac'; p.beginPath();
+  p.lineWidth=.55; p.strokeStyle='#def6ffca'; p.beginPath();
   for (const [x,y] of [[0,0],[innerWidth,0],[innerWidth,innerHeight],[0,innerHeight]]) {
     const pt = scene.ground(x,y);
     if (pt) p.lineTo(pt.x,pt.z);
@@ -128,16 +120,16 @@ export function drawMap(canvas,g,scene) {
       circle(p,u.x,u.z,2.5,'#ffbf8b');
       circle(p,u.x,u.z,1.7,'#ad263a');
     } else {
-      circle(p,u.x,u.z,1.34,'#161613');
-      circle(p,u.x,u.z,.96,u.side===1?'#ff6d56':'#69f8d6');
+      circle(p,u.x,u.z,1.34,'#0a0721');
+      circle(p,u.x,u.z,.96,u.side===1?'#ff5037':'#68ffcf');
     }
   }
   if (g.focus) {
     const {x,z} = g.focus;
     p.beginPath(); p.moveTo(x,z-3.8); p.lineTo(x+3.8,z);
     p.lineTo(x,z+3.8); p.lineTo(x-3.8,z); p.closePath();
-    p.lineWidth=1.9; p.strokeStyle='#392405'; p.stroke();
-    p.lineWidth=1.1; p.strokeStyle='#ffe282'; p.stroke();
+    p.lineWidth=1.9; p.strokeStyle='#301336'; p.stroke();
+    p.lineWidth=1.1; p.strokeStyle='#ffdf48'; p.stroke();
   }
   if (g.hero.hp>0) {
     const {x,z} = g.hero;

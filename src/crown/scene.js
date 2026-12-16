@@ -165,7 +165,7 @@ export function createScene(canvas,g,paint={}) {
   world.background=new THREE.Color(palette.haze);
   world.fog=new THREE.Fog(palette.haze,76,104);
   const night=palette.fire||delve;
-  world.add(new THREE.HemisphereLight(palette.sky,night?0x89545e:0xf3b197,delve ? .758:night?1.024:1.384));
+  world.add(new THREE.HemisphereLight(palette.sky,night?0x9564a8:0xf3b197,delve ? .842:night?1.092:1.384));
   const sun=new THREE.DirectionalLight(palette.sun,delve?1.62:night?2.18:1.998);
   world.add(sun,sun.target);
   sun.castShadow=!low;
@@ -175,7 +175,7 @@ export function createScene(canvas,g,paint={}) {
   sun.shadow.bias=-.00042;
   renderer.shadowMap.enabled=!low;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
-  const sky=new THREE.DirectionalLight(0x70c6fe,delve ? .52:.727);
+  const sky=new THREE.DirectionalLight(0x74b5ff,delve ? .62:.825);
   sky.position.set(1,3,6);
   world.add(sky);
   const rim=new THREE.PointLight(0xffdf9a,18,delve?8.8:6);
@@ -249,7 +249,6 @@ export function createScene(canvas,g,paint={}) {
       ended=true;
       observer.disconnect();
       fx.dispose();
-      finish.dispose();
       release(world,renderer);
     }
   };

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { surface, glaze, wetStone } from './scene-env-paint.js';
 import { randomPaint } from './scene-ground.js';
+import { abyss, pool } from './scene-env-pools.js';
 import { TAU } from '../captains/sculpt.js';
 
 function slab(c,rand,x,z,w,d,p) {
@@ -84,7 +85,7 @@ function grille(c,x,z,r,fire) {
 function rubble(c,rand,b) {
   const horizontal=b.w>b.d;
   const length=horizontal?b.w:b.d;
-  const count=length*34;
+  const count=length*5;
   for(let i=0;i<count;i++) {
     const side=i%2?-1:1;
     const across=rand()**2*1.651;
@@ -121,14 +122,16 @@ export function prisonFloor(g,p,lights,paint={}) {
       x+=width;
     }
   }
-  // A brass border on the worn central avenue catches the eye when
-  // leaving a cell. Smaller tile mosaics identify working mechanisms.
-  for(const x of [36.624,43.376]) {
-    c.fillStyle='#181722a5';c.fillRect(x-.173,0,.346,64);
-    c.fillStyle=p.inlay;c.fillRect(x-.081,0,.164,64);
-    for(let j=0;j<64;j++) {
-      c.fillStyle='#181621a6';c.fillRect(x-.124,j+.14,.25,.065);
-      if(j%4===0)c.fillRect(x-.17,j+.358,.341,.336);
+  // Bell halls have an inlaid processional way. The other rooms are
+  // broken up by machinery or by sluice water across the thresholds.
+  if(p.fire||g.room==='choir') {
+    glaze(c,p.fire?'#af3525':'#aa32aa',.17);
+    for(const x of [36.624,43.376])for(let j=0;j<64;j+=4) {
+      c.fillStyle='#181722a5';c.fillRect(x-.147,j+.37,.294,3.26);
+      c.fillStyle=p.inlay;c.fillRect(x-.067,j+.373,.134,3.24);
+      c.beginPath();
+      c.moveTo(x,j-.398);c.lineTo(x+.245,j);c.lineTo(x,j+.398);c.lineTo(x-.245,j);
+      c.closePath();c.fill();
     }
   }
   sigil(c,40,54,4.421,p.inlay,24);
@@ -138,8 +141,8 @@ export function prisonFloor(g,p,lights,paint={}) {
     sigil(c,40,z,11.86,p.inlay,40);
     sigil(c,40,z,5.42,p.inlay,24);
   }
-  if(slate)glaze(c,slate,.24);
-  for(let i=0;i<532;i++) {
+  if(slate)glaze(c,slate,.11);
+  for(let i=0;i<247;i++) {
     const x=rand()*80,z=rand()*64;
     wash(x,z,.75+rand()*4.13,i%3?'#0e101959':p.mist+'3a');
     if(i%4===0) {
@@ -150,9 +153,17 @@ export function prisonFloor(g,p,lights,paint={}) {
     }
   }
   const water=randomPaint(g.mission.id*6307);
-  const pools=g.room==='sluice'||g.room==='crypt'?356:143;
+  const flooded=g.room==='sluice'||g.room==='crypt';
+  const pools=flooded?135:61;
   for(let i=0;i<pools;i++) {
     wetStone(c,water,10+60*water(),4+56*water(),.42+1.94*water(),.25+1.31*water(),p.mist);
+  }
+  if(flooded) {
+    for(let i=0;i<21;i++)pool(c,water,9+62*water(),5+55*water(),3+water()*5,2+water()*3,'#12c8dd');
+    pool(c,water,40,54,11,3.14,'#11d3de');
+  } else if(g.room==='cells') {
+    pool(c,water,40,55.614,7.21,3.507,'#11d7fa');
+    pool(c,water,34,49.763,4.047,1.694,'#0dbdda');
   }
   // Broken shafts of moonlight cast through the bars of the upper gallery.
   for(let z=12;z<60;z+=13) {
@@ -169,7 +180,7 @@ export function prisonFloor(g,p,lights,paint={}) {
     }
     c.restore();
   }
-  for(let i=0;i<(slate?3200:12700);i++) {
+  for(let i=0;i<(slate?790:12700);i++) {
     const x=rand()*80,z=rand()*64;
     c.fillStyle=i%2?'#1010213b':'#f6dab224';
     c.fillRect(x,z,.041+.262*rand()**3,.04+rand()*.051);
@@ -185,7 +196,7 @@ export function prisonFloor(g,p,lights,paint={}) {
       if(Math.min(b.w,b.d)<=6) {
         c.save();
         c.translate(b.x,b.z);
-        for(let j=0;j<84;j++) {
+        for(let j=0;j<24;j++) {
           const x=(rand()-.5)*(b.w+6.2),z=(rand()-.5)*(b.d+5.8);
           const w=rand()*.354,h=rand()*.152;
           c.fillStyle=j%3?'#ccb78962':'#12121d88';c.fillRect(x,z,w,h);
@@ -213,7 +224,9 @@ export function prisonFloor(g,p,lights,paint={}) {
     sigil(c,t.x,t.z,t.r,'#f28248c9');
     grille(c,t.x,t.z,t.r*.568,true);
   }
-  for(let z=9;z<58;z+=8)for(const x of [20,60])grille(c,x,z,.579,false);
+  if(g.room==='sluice'||g.room==='kiln') {
+    for(let z=9;z<58;z+=8)for(const x of [20,60])grille(c,x,z,.579,false);
+  }
   // Static reflected pools cover the full cell block. The corresponding
   // three-dimensional lights can move between nearby sconces cheaply.
   if(g.room==='cells'||g.room==='sluice') {
@@ -224,12 +237,13 @@ export function prisonFloor(g,p,lights,paint={}) {
     const glow=p.ghost?p.mist:'#ff6824';
     wash(x,z,4.8*s.size,glow+'6a');
     wash(x,z,1.56*s.size,glow+'44');
-    for(let i=0;i<52;i++) {
+    for(let i=0;i<29;i++) {
       const f=rand();
       c.fillStyle=glow+'33';
       c.fillRect(x+(rand()-.6)*(1+f),z+f*4.184,rand()*.69,.057);
     }
   }
+  if(p.bridge)abyss(c,rand);
   const texture=new THREE.CanvasTexture(canvas);
   texture.colorSpace=THREE.SRGBColorSpace;
   texture.anisotropy=4;

@@ -121,7 +121,7 @@ export const script = {
     goal:'Defeat the Gaoler and his guards. Reach the last door.',
     tip:'The Gaoler changes his attack twice. Avoid the marked ground and keep an active item ready for his reinforcements.',
     shots:[
-      'The Gaoler waits below the River Gate. Behind his iron mask is the voice Fen heard giving orders on the wall. He holds up one key. One man may leave.',
+      'The Gaoler waits below the River Gate. Behind his gilded iron mask is the voice Fen heard giving orders on the wall. He holds up one key. One man may leave.',
       'The bell strikes. In the ringing Fen hears the wagon driver asking again if the cells are empty. He says no. He has to keep saying it with every blow.',
       'The mask cracks. Fen takes the key and climbs to the door. The lock is on the other side. Above him he can hear a ferry casting off.',
     ],

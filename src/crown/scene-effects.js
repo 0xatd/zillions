@@ -110,6 +110,16 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       return;
     }
     const y=pt.y-p*.31+3*Math.cos(3*t);
+    if(g.hero.hp>0&&g.structures.some(b=>b.kind==='gate'&&b.x===g.focus.x&&b.z===g.focus.z)) {
+      const {x,z,id}=g.hero;
+      const base=project(x,z),top=project(x,z,(cast.living.get(id)?.height||3)+.25);
+      // When the destination would cover the captain, indicate the arch
+      // with a single chevron until he runs underneath it.
+      if(Math.abs(pt.x-base.x)<1.8*p&&pt.y+.785*p*view.tilt>top.y-12&&pt.y-.785*p<base.y+8) {
+        if(top.y>pt.y-.45*p)marker({x:pt.x,y:Math.min(y-9,top.y-21)},0);
+        return;
+      }
+    }
     ring(pt,.66,gold,2);
     ring(pt,.785,gold+'88',1);
     marker({x:pt.x,y:y-9},0);

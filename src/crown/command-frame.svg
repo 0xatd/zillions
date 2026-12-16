@@ -1,32 +1,45 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <!-- The outer 25 units are the fixed corner caps of the nine-slice. -->
   <defs>
-    <linearGradient id="brass" x2="0.75" y2="1">
-      <stop stop-color="#ffdf91"/>
-      <stop offset=".12" stop-color="#976028"/>
-      <stop offset=".33" stop-color="#f0c271"/>
-      <stop offset=".5" stop-color="#86522c"/>
-      <stop offset=".62" stop-color="#f9cf80"/>
-      <stop offset=".86" stop-color="#5d351d"/>
-      <stop offset="1" stop-color="#dfab65"/>
+    <linearGradient id="sun">
+      <stop stop-color="#c15b17"/>
+      <stop offset=".3" stop-color="#ffab20"/>
+      <stop offset=".52" stop-color="#ffda4a"/>
+      <stop offset=".72" stop-color="#ffb323"/>
+      <stop offset="1" stop-color="#cc6819"/>
     </linearGradient>
-    <path id="rim" d="M15 3H81L93 15V81L81 93H15L3 81V15Z"/>
-    <g id="corner">
-      <path fill="#402618" stroke="#170f0a" d="M1 24V12L12 1H24L21 5H16L6 15V20Z"/>
-      <path fill="url(#brass)" d="M2 22V12L12 2H22L18 5H15L5 15V18Z"/>
-      <path fill="#ffda8b" d="M2 12L12 2H22L12 3Z"/>
-      <path fill="#171511" d="M4 12L12 4 10 10Z"/>
-      <path fill="#fff3c9" d="M6 10L11 5 9 9Z"/>
-      <path stroke="#ecc175" stroke-width=".9" fill="none" d="M7 20V16L16 7H20"/>
-      <path fill="#bd904a" d="M10 16L16 10 14 14Z"/>
+    <linearGradient id="edge" x2=".4" y2="1">
+      <stop stop-color="#ffee83"/>
+      <stop offset=".49" stop-color="#ffb81d"/>
+      <stop offset="1" stop-color="#e26b14"/>
+    </linearGradient>
+    <linearGradient id="side" x2="1" y2="0">
+      <stop stop-color="#fff194"/>
+      <stop offset=".42" stop-color="#ffa41b"/>
+      <stop offset="1" stop-color="#984223"/>
+    </linearGradient>
+    <g id="cap">
+      <path fill="#1c1025" d="M1 24V10L10 1H24L18 9 11 11 9 18Z"/>
+      <path fill="#993213" d="M2 22V11L11 2H22L17 8 10 10 8 17Z"/>
+      <path fill="url(#edge)" d="M2 22V11L11 2H22L15 6 7 7 6 15Z"/>
+      <path fill="#fff598" d="M2 11L11 2H22L11 4Z"/>
+      <path fill="#ffcf39" d="M2 11L7 7 6 15 2 22Z"/>
+      <path fill="#ff8e16" d="M7 7L15 6 22 2 17 8 10 10Z"/>
+      <path fill="#fff6ae" d="M3 18L6 8 17 4 9 9Z"/>
+      <path fill="#e26712" d="M6 10L9 9 10 10 8 17Z"/>
     </g>
   </defs>
-  <g fill="none" stroke-linejoin="round">
-    <use href="#rim" stroke="#100e0c" stroke-width="5"/>
-    <use href="#rim" stroke="url(#brass)" stroke-width="3"/>
-    <use href="#rim" stroke="#38200d" stroke-width="1"/>
-  </g>
-  <use href="#corner"/>
-  <use href="#corner" transform="translate(96 0) scale(-1 1)"/>
-  <use href="#corner" transform="translate(0 96) scale(1 -1)"/>
-  <use href="#corner" transform="translate(96 96) scale(-1 -1)"/>
+  <path fill="#140d25" fill-rule="evenodd" d="M12 0H84L96 12V84L84 96H12L0 84V12ZM15 7H81L89 15V81L81 89H15L7 81V15Z"/>
+  <path fill="#6a2a19" fill-rule="evenodd" d="M12 1H84L95 12V84L84 95H12L1 84V12ZM15 6H81L90 15V81L81 90H15L6 81V15Z"/>
+  <path fill="url(#sun)" d="M12 1H84L81 5H15Z"/>
+  <path fill="#fff092" d="M12 1H84L81 2 30 2.5 15 3Z"/>
+  <path fill="url(#side)" d="M1 12L5 15V81L1 84Z"/>
+  <path fill="#fe9c1c" d="M95 12L91 15V81L95 84Z"/>
+  <path fill="#ffdd59" d="M92 15L93 14V82L92 81Z"/>
+  <path fill="url(#sun)" d="M12 93L15 90H81L84 93Z"/>
+  <path fill="#ffdd60" d="M14 91L15 90H81L82 91Z"/>
+  <use href="#cap"/>
+  <use href="#cap" transform="translate(96 0) scale(-1 1)"/>
+  <use href="#cap" transform="translate(0 96) scale(1 -1)"/>
+  <use href="#cap" transform="translate(96 96) scale(-1 -1)"/>
 </svg>

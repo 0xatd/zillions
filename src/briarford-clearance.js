@@ -14,8 +14,13 @@ function revealThrough(material,target) {
         vec3 viewHero=(viewMatrix*vec4(keepViewer.xyz,1.)).xyz;
         keepSight=vec4(0.,0.,-1.,1.);
         if(keepViewer.w>0. && viewHero.z<-.1) {
-          float k=mvPosition.z/viewHero.z;
-          keepSight=vec4(mvPosition.xy-viewHero.xy*k,mvPosition.z-viewHero.z+.94,k);
+          // Orthographic gates and the captain share a projection scale.
+          // Perspective castles retain the original depth correction.
+          float k=isOrthographic?1.:mvPosition.z/viewHero.z;
+          // Widen only the shoulders. The same vertical extent keeps
+          // low props and arches visible as the captain approaches.
+          vec2 offset=(mvPosition.xy-viewHero.xy*k)/vec2(keepViewer.w,1.);
+          keepSight=vec4(offset,mvPosition.z-viewHero.z+.94,k);
         }
       `);
     // An opaque screen-door edge avoids sorting the many overlapping

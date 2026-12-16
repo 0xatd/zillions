@@ -57,7 +57,7 @@ test('the same wall opens for a captain and goes dark only when breached',()=>{
   const [entry]=buildings;
   updateRamparts(world,buildings,g,false);
   checkGeometry(world);
-  assert.equal(entry.mesh.userData.keepViewer.w,1);
+  assert.equal(entry.mesh.userData.keepViewer.w,1.42);
   assert.ok(entry.mesh.visible);
   assert.ok(lights.length===2 && lights.every(l=>!l.off));
   gate.hp=0;

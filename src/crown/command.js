@@ -95,7 +95,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   write(ui.hero,captain);
   write(q('.rc-shop kbd'),label('build'));
   write(q('.rc-return span'),'Follow ' + captain + (touch ? '' : ' · ' + label('camera_center')));
-  const introCopy=touch ? 'Tap to move. Tap ' + books[0].name.replaceAll(' ','\u00a0') + ', then tap the horde.' :
+  const introCopy=touch ? 'Tap to move. Tap the first spell, then a foe.' :
     'Right-click to move or attack. Press ' + label('ability1') + ', then click the horde.';
   layer.classList.toggle('rc-delve',delve);
   layer.classList.toggle('rc-reduced',!!reduced);

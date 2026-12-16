@@ -1,3 +1,10 @@
+## Current art direction for all of Zillions · December 2026
+
+The player wants one expressive, sculpted fantasy game. This instruction supersedes older visual targets below and applies across modes, even when a task mentions just one screen. Read the opening of `docs/art-direction.md` before changing or generating art. Use the original Highmere cover and portraits in `assets/crown/` as visual anchors. Warcraft III Reforged, World of Warcraft and Dota 2 are references for exaggeration and readability. Keep all characters, settings, props and artwork original.
+
+First prove one character beside the environment in a playable scene. Compare the silhouette, proportions, face, equipment and gesture against the key art at normal gameplay size. If it depends on realistic anatomy, fine rendering, a painterly filter or a color grade to work, fix the shapes before producing a set. Keep that design through the menus, portraits, story, HUD, effects and playable models. This applies to future work and reviews, including work delegated to other agents.
+
+Focus on desktop play. Leave existing phone support in place unless the task explicitly changes it. Run `node scripts/crown-style-review.mjs` and inspect the image before shipping visual work. Include the actual affected mode, in motion and at default zoom, in your review. A generated sheet or passing CI alone cannot establish a match. Record what you compared and any remaining differences in the PR.
 
 ## Iron Rain scenario style — 2026-11-27
 

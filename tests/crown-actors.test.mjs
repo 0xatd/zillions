@@ -80,3 +80,57 @@ test('Fen carries the same pin, ribbon and quiver through both scenes and reacts
     assert.equal(JSON.stringify(g),before);
   }
 });
+
+test('Fen’s drawn bow still joins both string tips and its nock under the large sun pauldron',()=>{
+  const g=createBattle({kind:'hold',id:1,biome:'city'},{hero:'sniper',seed:33});
+  const cast=company(new Scene());
+  cast.update(g,.016,false,()=>true);
+  const {node,pose}=cast.living.get(g.hero.id);
+  const at=name=>node.getObjectByName(name);
+  const nock=at('nocked_arrow');
+  assert.equal(at('socket_muzzle').parent.name,'weapon');
+  for(const q of [{charge:.94},{charge:1,move:1,phase:.43},{recovery:1},{recovery:.41,move:1}]) {
+    pose(q);
+    const shot=nock.getWorldPosition(new Vector3());
+    for(const name of ['top','base']) {
+      const wire=at('bowstring_'+name);
+      const tip=at('tip_'+name).getWorldPosition(new Vector3());
+      assert.ok(wire.getWorldPosition(new Vector3()).distanceTo(shot)<.0001);
+      assert.ok(wire.localToWorld(new Vector3(0,1,0)).distanceTo(tip)<.0001);
+    }
+    if(q.charge)assert.ok(nock.scale.x>.99);
+    else assert.ok(nock.scale.x<.001);
+  }
+});
+
+test('the Drowned change armor between river and cells without changing their attacks',()=>{
+  for(const kind of ['scout','raider','brute','mage']){
+    const gear=['hold','delve'].map(type=>{
+      const actor=infantry({kind,side:1},{kind:type,room:'cells'});
+      actor.pose({time:1.4,charge:.8,move:1,phase:.7});
+      return actor.node.children.find(m=>m.isMesh).geometry.attributes;
+    });
+    assert.deepEqual(gear[0].position.array,gear[1].position.array);
+    assert.notDeepEqual(gear[0].color.array,gear[1].color.array);
+  }
+});
+
+test('the Gaoler swings his key, hoists the bell and keeps both pauldrons on his shoulders',()=>{
+  const g=createBattle({id:6,kind:'delve',room:'warden',pattern:4,biome:'dungeon'},
+    {hero:'sniper',companion:'turtle',seed:71});
+  const cast=company(new Scene());
+  cast.update(g,.016,false,()=>true);
+  const {node,pose}=cast.living.get(g.units.find(u=>u.kind==='boss').id);
+  const key=node.getObjectByName('gaoler-key'),bell=node.getObjectByName('gaoler-bell');
+  assert.equal(key.parent.name,'hand_r');
+  assert.equal(bell.parent.name,'hand_l');
+  const armor=node.getObjectsByProperty('name','gaoler-pauldron');
+  assert.equal(armor.length,2);
+  for(const pad of armor)assert.equal(pad.parent.name,'body');
+  const point=joint=>joint.getWorldPosition(new Vector3());
+  const idleKey=point(key),idleBell=point(bell);
+  pose({charge:1});
+  assert.ok(point(key).distanceTo(idleKey)>.4);
+  pose({cast:.51});
+  assert.ok(point(bell).y>idleBell.y+.4);
+});

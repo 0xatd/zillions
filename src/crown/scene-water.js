@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { shade } from '../captains/sculpt.js';
-import { Stonework, granite, oak, brass, iron, gold, cut, glass } from '../briarford-heraldry.js';
+import { Stonework } from '../briarford-heraldry.js';
+import { ink, rock, chalk, copper, gold, deep, sea, flash } from './scene-env-spires.js';
 
 // A shallow ribbon crosses the walkable map. Reflections run underneath
 // causeways and occupied sites, so terrain never suggests a false barrier.
@@ -8,7 +9,7 @@ function channel(world,g,p,clock,ford) {
   const posts=g.lanes.map((_,lane)=>
     g.structures.find(s=>s.kind==='post'&&s.lane===lane)?.z ?? -18);
   const [level,width]=ford||[32,220];
-  const color=g.mission.id===29 ? 0x192a42 : p.fire ? 0x125660 : 0x12656c;
+  const color=g.mission.id===29 ? 0x192a42 : p.fire ? 0x123968 : 0x155789;
   const uniforms={
     clock,
     mid:{value:level},
@@ -52,7 +53,7 @@ function channel(world,g,p,clock,ford) {
           }
           if(release<.01)discard;
           shallow=1.-smoothstep(0.,1.52,release);
-          opacity=(.88+.075*drift)*smoothstep(0.,.61,release);
+          opacity=(.947+.041*drift)*smoothstep(0.,.451,release);
           wash=1.-smoothstep(.041,.335,abs(release-.36));
         #else
           float d=max(abs(st.x-40.)-40.,abs(st.y-32.)-32.);
@@ -63,20 +64,22 @@ function channel(world,g,p,clock,ford) {
             return;
           }
         #endif
-        float chop=sin(st.x*3.8+drift+clock*.623);
-        float speck=sin(st.x*7.73+st.y*5.88+surface*3.73+clock*.636);
-        float longWave=sin(st.y*8.26+st.x*1.32+surface*2.76+clock+.94*chop);
-        float shortWave=sin(st.y*22.21-st.x*.36+drift*4.5+clock*1.1-chop*.69+speck*.52);
-        float breeze=sin(st.x*2.442+drift*6.48-clock*.541+speck*.43);
-        float glimmer=longWave+shortWave*.694+.41*speck+.362*breeze;
-        float ripple=smoothstep(1.24,1.94,glimmer)*(.637+.28*chop);
-        float foam=ripple*(.36+.46*shallow)+shallow*.091+wash*(.137+.061*glimmer);
-        float pool=smoothstep(-1.,1.1,drift+surface*.57+.14*longWave+.09*speck);
-        vec3 tint=mix(riverColor*.53,vec3(.038,.223,.226),pool);
-        tint+=foam*vec3(.338,.743,.691);
-        tint+=vec3(.062,.121,.138)*smoothstep(.51,1.,shortWave)*smoothstep(-.36,1.,speck);
-        tint+=vec3(.052,.082,.123)*smoothstep(.41,1.87,glimmer);
-        tint+=glints*vec3(.88,.385,.082)*(.06+.4*smoothstep(.9,1.9,glimmer));
+        // Wide, bent strips of light in the current. Group reflections
+        // in broad shapes and keep the sparkling lip close to the bank.
+        float chop=sin(st.x*1.21+drift+clock*.623);
+        float longWave=sin(st.y*4.97+st.x*.657+surface*1.62+clock*.93+.711*chop);
+        float shortWave=sin(st.y*13.1-st.x*.28+drift*2.49+clock*1.1-chop*.97);
+        float breeze=sin(st.x*2.27+drift*4.8-clock*.615);
+        float glimmer=longWave+.491*shortWave+.48*breeze;
+        float flicker=smoothstep(1.29,1.72,glimmer)*(.58+.414*chop);
+        float crest=wash*(.242+.117*glimmer)*smoothstep(-1.1,.361,.4*chop+.6*breeze);
+        float pool=smoothstep(-1.1,1.38,drift+.68*surface+.161*longWave);
+        vec3 tint=mix(riverColor,vec3(.009,.347,.483),pool);
+        tint+=vec3(.004,.087,.098)*smoothstep(.13,.38,longWave)*pool;
+        tint+=vec3(.041,.361,.278)*shallow;
+        tint+=vec3(.274,.713,.738)*(crest+flicker*(.669+.42*shallow));
+        tint+=vec3(.061,.147,.238)*smoothstep(.721,.916,shortWave)*smoothstep(.42,.934,breeze);
+        tint+=glints*vec3(.948,.496,.092)*(.073+.472*smoothstep(.74,1.38,glimmer));
         gl_FragColor=vec4(tint,opacity);
         #include <colorspace_fragment>
       }
@@ -91,33 +94,36 @@ function channel(world,g,p,clock,ford) {
 }
 
 function crossing(a,x,z,w,broken) {
-  const planks=Math.ceil(w/.396);
+  const planks=Math.ceil(w/.694);
   for(let j=0;j<planks;j++) {
     const offset=(j+.5)/planks-.5;
     const gap=broken && j%5===1;
-    const wood=shade(0x855532,.74+.26*Math.sin(5.1*j+x));
-    a.block(wood,x+(gap ? .232:0),-.19,z+w*offset,4.62-(gap ? .624:0),.181,w/planks-.023,0,.012);
+    const wood=shade(0xae5e37,.871+.204*Math.sin(5.1*j+x));
+    a.block(wood,x+(gap?.232:0),-.263,z+w*offset,4.678-(gap?.624:0),.252,w/planks-.021,0,.063);
   }
   for(const s of [-1,1]) {
-    a.block(granite,x+s*2.288,-.315,z,.196,.325,w);
+    a.block(ink,x+s*2.306,-.371,z,.356,.412,w);
     for(let j=0;j<planks;j+=2) {
-      a.block(j%3?cut:granite,x+s*2.212,-.057,z+w*((j+.5)/planks-.5),.282,.168,2*w/planks-.021);
+      const span=Math.min(2,planks-j);
+      a.block(j%3?rock:chalk,x+s*2.257,-.096,z+w*((j+span*.5)/planks-.5),
+        .35,.262,span*w/planks-.037,0,.081);
     }
-    const count=Math.max(4,Math.ceil(w/2));
+    const count=Math.max(3,Math.ceil(w/2.478));
     for(let j=0;j<=count;j++) {
-      const u=x+s*2.283,v=z+w*(j/count-.5);
-      const h=broken ? .176 : j===0||j===count ? .687:.268;
-      a.drum(u,v,[[-.71,.157,iron],[h-.087,.156,oak],[h-.036,.181,brass],[h,.158,iron]],6);
-      if(!broken&&(j===0||j===count)) {
-        a.course(u,v,.271,.271,.061,[[-.38,.074,iron],[.18,.067,granite],[.35,0,cut],
-          [.819,-.04,granite],[.901,.056,cut],[.957,.024,brass]]);
-        a.drum(u,v,[[.955,.127,iron],[1.057,.183,brass],[1.309,.183,glass],
-          [1.33,.195,gold],[1.379,.243,iron],[1.56,.081,brass],[1.704,.033,gold]],6);
+      const u=x+s*2.349,v=z+w*(j/count-.5);
+      const end=j===0||j===count;
+      const h=broken?.177:end?.871:.391;
+      a.drum(u,v,[[-.67,.196,ink],[h-.136,.193,deep],[h-.074,.219,copper],[h,.216,gold]],6);
+      if(!broken&&end) {
+        a.course(u,v,.368,.367,.141,[[-.348,.084,ink],[.17,.092,rock],[.319,.046,chalk],
+          [.417,.019,copper],[.497,.029,gold],[.746,-.033,rock],[.869,.058,deep],[.976,.06,gold]]);
+        a.drum(u,v,[[.974,.243,copper],[1.091,.31,gold],[1.347,.264,flash],
+          [1.389,.341,deep],[1.45,.354,sea],[1.626,.189,deep],[1.797,.084,gold]],6);
       }
       if(j<count&&!broken) {
-        const step=w/count, low=j===0||j===count-1?.126:.184;
-        a.tube(oak,[[u,h-.078,v,.038],[u+s*.071,low,v+step*.54,.043],
-          [u,j===count-1?.587:.193,v+step,.038]],4);
+        const step=w/count;
+        a.tube(copper,[[u,h-.116,v,.077],[u+s*.159,.201,v+step*.526,.075],
+          [u,j===count-1?.754:.282,v+step,.081]],5);
       }
     }
   }

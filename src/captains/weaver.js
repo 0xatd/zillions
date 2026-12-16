@@ -1,127 +1,13 @@
 import { fabricJoint, joint, sides } from './sculpt.js';
 import { ease, figure, reach } from './rig.js';
-import { face, hood, lock } from './faces.js';
-import { boots, gem, gloves, gold, ink, silver, sleeves, tunic } from './tailor.js';
-import { spaulders } from './regalia.js';
+import { gem, gloves, gold, ink, silver, sleeves, tunic } from './tailor.js';
+import { nixFace } from './highmere-faces.js';
+import { greaves } from './highmere-regalia.js';
+import { orchidPlate } from './highmere-robes.js';
 import { loop, star } from './inlays.js';
 
-const hair=0x221629, pewter=0x463856, lilac=0xc25eff, spark=0xffd6ff, lead=0x2d253d;
-const amethyst=0x412363, dusk=0x261638, velvet=0x663e82, glint=0xc88cf3, edge=0xd09d61;
-
-function cut(folds) {
-  // Draw the front edge into a steep point. Keep the back full at
-  // the nape so the two streamers can turn under the same collar.
-  for(let i=0;i<folds.length;i++) {
-    const front=ease(1.93,5.78,i)*ease(9.47,8.04,i);
-    for(let j=0;j<folds[i].length;j++){
-      const v=folds[i][j], t=Math.abs(j-6)/6;
-      v[0]*=1+.137*front*t*t;
-      v[1]-=front*(.103*Math.sin(Math.PI*t)+.026*(1-t));
-      v[2]+=front*(.017+.022*Math.cos(Math.PI*t));
-    }
-  }
-}
-
-function embroidery({metal},folds) {
-  // Continue each side of the crescent over the back seam. Project
-  // the gold thread onto the nearest fold through the crown.
-  const p=(i,j,w)=>{
-    const a=Math.floor(i),b=Math.floor(j);
-    const u=i-a,v=j-b;
-    return [0,1,2].map(k=>{
-      const lo=folds[a],hi=folds[a+1];
-      const z=u+v<=1
-        ? lo[b][k]*(1-u-v)+lo[b+1][k]*v+hi[b][k]*u
-        : hi[b+1][k]*(u+v-1)+lo[b+1][k]*(1-u)+hi[b][k]*(1-v);
-      return z+[(j-6)*.001,.002,i<4?-.004:.003][k];
-    }).concat(w);
-  };
-  for(const s of sides){
-    metal.tube(edge,[p(1.02,6,.016),p(1.31,6+s*.74,.026),p(1.68,6+s*1.08,.022),
-      p(2,6+s*1.17,.014),p(2.58,6+s*.897,.003)],5);
-    metal.tube(edge,[p(1.72,6,.014),p(1.99,6+s*.46,.014),
-      p(2.54,6+s*.22,.009),p(3.11,6,.003)],4);
-    metal.tube(edge,[p(2.56,6+s*2.036,.01),p(2.68,6+s*1.719,.009),p(2.75,6+s*1.483,.003)],4);
-    const goldwork=path=>metal.tube(edge,path.map(([x,y,w])=>p(x,6+s*y,w)),4,{caps:false});
-    goldwork([[6.976,.03,.008],[6.539,.359,.012],[6.43,.843,.008],[6.68,1.341,.007],
-      [6.57,1.836,.011],[6.692,2.307,.007],[6.469,2.628,.004],[6.809,3.781,.002]]);
-    goldwork([[6.673,.037,.005],[5.938,.208,.008],[5.616,.571,.013],[5.849,.864,.009],
-      [6.116,.767,.006],[6.109,.536,.004],[5.977,.528,.002]]);
-    goldwork([[6.711,1.303,.006],[6.048,1.616,.011],[5.521,1.861,.008],[5.464,2.151,.011],
-      [5.961,2.236,.005],[6.107,2.012,.005],[5.963,1.977,.002]]);
-    goldwork([[6.711,1.297,.006],[5.716,1.267,.009],[5.319,1.377,.003]]);
-  }
-  const [x,y,z]=p(2,6,0);
-  gem(metal,lilac,x,y,z,.029,.022,.034,5);
-}
-
-function guise(rig) {
-  const {head,paint,before}=rig;
-  const {cloth,metal}=paint(head);
-  face(rig,{skin:0xaa6957,iris:lilac,arch:.264,ears:false,brow:hair,lash:1.29,nose:.819,
-    masked:true,glow:true,sclera:0x673344,pupil:0x5e2b86});
-  cloth.stack(hair,[
-    [.116,.201,.207,-.004],[.169,.237,.231,-.011],[.23,.203,.208,.001],[.291,.109,.121,-.003],
-  ],10);
-  const hem=hood(rig,{fabric:amethyst,lining:0x1e1328,rim:edge,height:1.004,width:1.146,
-    point:.016,embroidery,cut});
-  for(const s of sides) {
-    const eye=head.getObjectByName(s>0?'eye_l':'eye_r');
-    before.push(({shroud,wind,ambush})=>{
-      eye.scale.set(.938,eye.scale.y*(.691-.136*wind-.156*shroud+(ambush?.174:0)),1);
-    });
-    lock(cloth,hair,[[s*.082,.183,.106,.12,.089],[s*.162,.124,.107,.112,.093],
-      [s*.221,.004,.074,.077,.071],[s*.266,-.165,.062,.023,.047],
-      [s*.22,-.211,.082,.003,.006]]);
-    lock(cloth,hair,[[s*.04,.212,.058,.099,.066],[s*.089,.169,.17,.093,.067],
-      [s*.162,.101,.179,.062,.058],[s*.223,.072,.196,.005,.009]]);
-    // Two cheek plates meet in a sharp seam under the eyes.
-    const path=[ [0,.005,.273],[.058,-.031,.24],[.142,-.053,.213],[.213,-.009,.158],[.261,.021,.079] ];
-    const line=path.map(([x,y,z])=>[s*x,y,z]);
-    const chin=[
-      [0,-.286,.25],[s*.066,-.249,.224],[s*.148,-.19,.196],
-      [s*.207,-.129,.144],[s*.235,-.104,.056],
-    ];
-    metal.patch(lead,[line,[
-      [0,-.109,.324,pewter],[s*.076,-.112,.256],[s*.147,-.122,.229],[s*.219,-.089,.157],
-      [s*.256,-.067,.064],
-    ],chin]);
-    metal.tube(edge,line.map(([x,y,z])=>[x,y,z,.008]),4);
-    const scroll=path=>path.map(([x,y,w])=>[s*x,y,metal.depthAt(s*x,y)+.004,w]);
-    const tracery=[
-      scroll([[.022,-.241,.003],[.031,-.176,.007],[.052,-.101,.007],[.084,-.074,.009],
-        [.122,-.073,.005],[.142,-.101,.006],[.13,-.119,.007],[.111,-.117,.006],[.109,-.103,.002]]),
-      scroll([[.026,-.244,.003],[.052,-.181,.007],[.069,-.156,.006],[.091,-.147,.005],
-        [.111,-.159,.004],[.094,-.181,.006],[.08,-.173,.002]]),
-      scroll([[.126,-.178,.002],[.169,-.121,.009],[.18,-.074,.006],[.174,-.053,.003]]),
-      scroll([[.13,-.171,.003],[.191,-.12,.009],[.207,-.067,.006],[.226,-.015,.002]]),
-    ];
-    for(const line of tracery)metal.tube(edge,line,4,{caps:false});
-    metal.tube(pewter,chin.map(([x,y,z])=>[x,y,z,.011]),4);
-  }
-  lock(cloth,hair,[[.101,.191,.132,.072,.081],[.046,.156,.211,.07,.056],
-    [-.023,.087,.251,.028,.039],[-.096,.044,.246,.005,.005]]);
-  metal.tube(edge,[[0,.004,.273,.008],[0,-.109,.324,.012],[0,-.286,.25,.007]],4);
-  for(const s of sides) {
-    lock(cloth,0x3b2133,[[s*.117,.213,.166,.046],[s*.089,.156,.229,.031],
-      [s*.031,.121,.251,.026],[s*.026,.074,.267,.014],[s*.011,.041,.274,.002]],{caps:false});
-    lock(cloth,0x2d1722,[[s*.086,.172,.196,.051],[s*.148,.108,.212,.033],
-      [s*.19,.047,.188,.026],[s*.177,-.016,.196,.012],[s*.156,-.041,.204,.003]],{caps:false});
-    const curl=fabricJoint(head,s<0?'temple_r':'temple_l',s*.207,.052,.127);
-    lock(paint(curl).cloth,0x321d2a,[[0,.066,.039,.029],[s*.031,.016,.021,.043],
-      [s*.044,-.041,.053,.022],[s*.024,-.104,.058,.019],[s*.041,-.166,.032,.008],
-      [s*.013,-.213,.049,.002]],{caps:false});
-    before.push(({time,motion,walk,step,shroud})=>{
-      curl.rotation.set(.216*step+.117*shroud,0,.103*Math.sin(time*2.84+s)*motion+.142*walk);
-    });
-  }
-  lock(cloth,hair,[[.095,.176,.169,.074],[.036,.125,.209,.068],
-    [-.074,.115,.212,.067],[-.149,.069,.181,.014]],{caps:false});
-  const [,y,z]=hem[6];
-  star(metal,gold,0,y-.021,z+.011,.062,.052);
-  gem(metal,lead,0,y-.021,z+.016,.027,.027,.019,5);
-  gem(metal,glint,0,y-.019,z+.032,.016,.021,.009,4);
-}
+const pewter=0x674692, lilac=0xc25eff, spark=0xffd6ff, lead=0x2d253d;
+const amethyst=0x5429bc, dusk=0x261638, velvet=0x8a39e3, glint=0xc88cf3, edge=0xb6a0dc;
 
 function scarf({body,paint,before,livery}) {
   const {cloth,metal,light}=paint(body);
@@ -215,13 +101,7 @@ function moons({pair,paint,before}) {
 function harness(rig) {
   const {body,pair,paint}=rig;
   const {cloth,metal}=paint(body);
-  spaulders(rig,{plate:pewter,border:edge,liner:dusk,width:.856,point:.038,
-    badge:({metal},s)=>{
-      metal.tube(edge,[[s*.189,-.038,.111,.01],[s*.214,.013,.026,.011],
-        [s*.198,.061,-.023,.006]],4);
-      gem(metal,velvet,s*.224,.016,.029,.016,.046,.038,4);
-    },
-  });
+  for (const s of sides)orchidPlate(rig,s);
   const rows=[
     [[-.288,.384,.106],[-.217,.383,.216]],
     [[-.217,.236,.134],[-.112,.248,.209]],
@@ -296,12 +176,14 @@ export function weaver(foe) {
     q.wind=ease(0,.381,q.charge)*(1-flick)*q.weight;
     q.strike=Math.max(q.hold,flick*q.weight);
   });
-  boots(rig,{upper:lead,toe:ink,trousers:lead,shin:pewter,cuff:edge,width:.862});
+  greaves(rig,0x331b50,edge,.911);
   tunic(rig,{shirt:lead,hem:dusk,edge,sash:rig.livery.flag,width:.91});
   sleeves(rig,{shirt:dusk,bracer:pewter,trim:edge,armor:true,width:.89});
   gloves(rig,{palm:ink,fingers:lead,cuff:edge,width:.92,release});
   harness(rig);
-  guise(rig);
+  nixFace(rig);
+  rig.head.position.set(0,.867,.028);
+  rig.head.scale.multiplyScalar(.92);
   scarf(rig);
   moons(rig);
   fling(rig);

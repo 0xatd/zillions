@@ -1,7 +1,20 @@
 # Art Direction and Asset Contract
 
-This document defines the production target for Zillions 3D art. It applies to
-units, heroes, buildings, and defensive works.
+## The visual standard across modes
+
+Start with the shape. An exaggerated jaw and cheek plane, a heavy brow, a swept crest of hair, flared eaves, or a huge shoulder should read across the room. Use broad planes of saturated local color, cool violet-blue shadows and crisp warm edge light. Distinguish cloth, stone and metal through the width and shape of the highlights. Keep contrast and detail strongest near faces, hands and objectives. Reserve special effects for a clear, timed action.
+
+Use Warcraft III Reforged, World of Warcraft and Dota 2 as references for stylization and battlefield clarity. Invent the designs here. Avoid lifelike portraiture, historical realism, oil-painted illustrations, grain over everything, generic toys and interchangeable human proportions. A new setting can change the weather, palette and motifs while keeping the same way of drawing and modeling.
+
+[Highmere](../assets/crown/cover.webp) and [the company](../assets/crown/faces.webp) set the target. Fen has a pointed leaf hood, glowing eyes, a split tail of green cloth, a broad golden sunburst shoulder with an emerald and a fan of gold fletching. Keep his weight high and his stance planted. Pell's forked white beard and ruby armor, Nix's swept crest and raised violet collar, and Vesper's pale crest, antennae and broad wings identify them before a name appears. The city's great bell hangs between upturned teal roofs. Carry those large shapes into scenery, icon frames and the story panels.
+
+### Before making a set
+
+1. Compare a sample portrait, one live model in motion and its surroundings. View at player scale and in silhouette before polishing materials. Stop and revise if the face reads like a real person or the silhouette needs textures or HUD labels to identify it.
+2. Follow the same hero through the title, story, selection, field, ability bar and results. Keep identifying shapes, colors and apparent age consistent. Check the palette in sunlight and a dark room. Avoid shrinking the playable figure into background noise.
+3. Inspect desktop play, the low setting and reduced motion. Keep enemies, allies, danger zones, pickups and walkable surfaces distinguishable through effects and at rest. Include the adjacent screens when changing an atlas. See the [review guide](review-guide.md).
+
+These priorities supersede conflicting historical art notes below.
 
 ## Briarford · 2026-12-13
 
@@ -12,7 +25,7 @@ A guided match uses gold for the current destination and reduces the marker
 to a pointer when the player reaches the ring.
 `battleRole` selects the same portrait for the title, Hall, room, field and
 results. Preserve the order of both atlases. Casts and hits should be legible
-at the default camera distance on phone and desktop. Keep the visual center,
+at the default desktop camera distance. Keep the visual center,
 silhouette, crest and characteristic colors consistent with the portrait.
 Use shape, ring and label as well as color to show ownership.
 
@@ -40,7 +53,7 @@ Batch static masonry and vegetation. Keep moving heroes, flags and capture
 progress separate. Respect fog and dispose of field resources on exit.
 The older sci-fi references below continue to apply to Iron Rain.
 
-## Reference priority — Alex, 2026-11-21
+## Legacy Iron Rain references
 
 Read [Art Quality Standard](art-quality-standard.md). StarCraft II now leads
 sci-fi architecture, scale and battlefield readability. Dawn of War IV supplies
@@ -49,7 +62,7 @@ Compare gameplay with gameplay. Label cinematic, loading, menu and promotional
 references separately. Apply one coherent language across those surfaces, not
 only the map. Preserve the original Zillions identity and existing siege rules.
 
-## Sci-fi direction (2026-11-21)
+## Iron Rain architecture
 
 Alex explicitly chose stronger sci-fi. The default human settlement now targets
 armored expedition architecture: ivory ceramic armor, blue-grey panels, steel
@@ -58,9 +71,9 @@ mechanical passages with retracted blast doors. Keep openings visibly clear.
 The reproducible source is `tools/art/toy_kit/frontier.py`; stable European
 asset IDs preserve loading and saves. Other culture kits remain legacy.
 
-## Target
+## Expedition kit target
 
-Use a stylized, chunky science-fiction RTS style.
+Keep the same stylized proportions when drawing science-fiction units for these scenarios.
 
 - Read the silhouette before the surface detail.
 - Exaggerate weapons, shoulders, doors, turrets, and power systems.
