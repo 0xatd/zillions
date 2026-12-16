@@ -1,23 +1,20 @@
 import {fabricJoint, joint, shade, sides, TAU, blend} from '../captains/sculpt.js';
 import {figure, ease} from '../captains/rig.js';
-import {boots, gloves, sleeves, tunic} from '../captains/tailor.js';
-import {face, lock} from '../captains/faces.js';
-import {greaves} from './scene-actors-regalia.js';
+import {gloves, sleeves, tunic} from '../captains/tailor.js';
+import {amber, gold, light, ruby, jewel, greaves} from './scene-actors-regalia.js';
 
 export const black=0x101625, iron=0x344452, pewter=0x8295a1, gild=0xc28843, gilt=0xf1c778;
-export const hide=0x552f20, skin=0xcd875e, bright=0xffebaf;
+export const hide=0x552f20, bright=0xffebaf;
 
 export function dress(key,{foe=false,heavy=false,shirt=iron,hem=black,bracer=hide,trim=gild,scale=1.23,width=heavy?1.247:1}={}) {
   const rig=figure(key,foe,{
-    scale,hip:1.016,stance:heavy?.225:key==='sniper'?.205:.155,span:.298*width,
+    scale,hip:1.016,stance:heavy?.243:.205,span:.298*width,
     shoulder:.522,neck:.899,upper:.403,fore:.415,step:.484,thigh:.465,shin:.447,
   });
   rig.head.position.z=.071;
-  if(key==='sniper')greaves(rig);
-  else boots(rig,{trousers:black,upper:heavy?iron:0x51382f,toe:heavy?pewter:0x503229,
-    cuff:trim,shin:heavy?iron:0x392b2a,armor:heavy,width});
+  greaves(rig,heavy?iron:key==='danny'?0x331b50:0x57253a,trim,heavy?1.207:1);
   sleeves(rig,{shirt:heavy?black:0x453635,bracer,trim,width,armor:heavy});
-  gloves(rig,{palm:heavy?iron:0x583725,fingers:heavy?pewter:skin,cuff:trim,
+  gloves(rig,{palm:heavy?iron:0x583725,fingers:heavy?pewter:0x682737,cuff:trim,
     width,armored:heavy,release:heavy?undefined:(q,s)=>s<0?q.spell+.58*q.loose:0});
   tunic(rig,{shirt,hem,sash:0x402b24,edge:trim,plate:heavy,width,length:heavy?.361:.286});
   const coat=rig.paint(rig.body);
@@ -40,20 +37,20 @@ export function mantle(rig,{fabric,shadow,edge=gild,width=.629,length=1.456,wind
   const panel=rig.paint(root);
   panel.bend={child:tail,weight:(_x,y)=>ease(-.362,-1.17,y)};
   const cloth=panel.cloth;
-  const n=26;
+  const n=16;
   const row=(t,band)=>Array.from({length:n+1},(_,i)=>{
     const k=i/n,u=k*2-1,a=u*1.23;
     const w=(.635+.365*Math.sin(t*1.71))*width;
-    const crease=Math.cos(k*29.17+.33*t)*.83+.17*Math.sin(k*66);
+    const crease=Math.cos(k*23.77+.57*t)*.87+.13*Math.sin(k*41);
     const ripple=crease*(.071+.043*t);
-    const tear=i%5===1?.156:i%3===1?.049:0;
-    const notch=(i===13?split:tear+.039*Math.cos(8*k))*t**4;
+    const tear=i%4===0?.172:i%2===0?-.047:.017;
+    const notch=(i===n/2?split:tear+.032*Math.cos(6*k))*t**4;
     const color=band || blend(shadow,fabric,.56+.357*crease+.083*Math.cos(i*3.1416));
     return [w*Math.sin(a)+wind*t*t+ripple*u*.315,-t*length+notch+.129*Math.abs(u)*t,
       -.12-.249*t-.163*t*t+.297*(1-Math.cos(a))+ripple,color];
   });
-  cloth.patch(fabric,[row(0),row(.189),row(.346),row(.543),row(.781),row(.913),row(.932,edge),
-    row(.949,shadow),row(.964,gild),row(.976),row(1)]);
+  cloth.patch(fabric,[row(0),row(.269),row(.543),row(.782),row(.875),row(.916,edge),
+    row(.967,edge),row(1,shadow)],{flat:true});
   for(const s of sides) {
     const index=s===1?n:0;
     const selvedge=Array.from({length:10},(_,j)=>{
@@ -113,79 +110,34 @@ export function plates(rig,base,trim,w=.276) {
   }
 }
 
-export function portrait(rig,{elder=false,rogue=false,covered=false}={}) {
-  const hair=elder?0xb9b0a0:rogue?0x161423:0x291e1f;
-  const lit=elder?0xe2d8c2:rogue?0x302941:0x473228;
-  rig.head.scale.setScalar(elder?.97:.919);
-  rig.head.scale.y*=rogue?1.039:1.081;
-  face(rig,{skin:elder?0xd78f6d:skin,brow:hair,iris:elder?0x80c5cd:0x87672e,
-    age:elder?1.2:.25,square:elder?.973:rogue?.333:.643,
-    arch:rogue?.13:.057,smile:rogue?.026:-.006,
-    nose:1.15,bridge:1.12});
-  const {cloth,metal}=rig.paint(rig.head);
-  // Broken curls around a warm-lit parting. Leave the cheekbones and
-  // forehead clear enough for the expression to survive a high camera.
-  if (!covered) cloth.oval(hair,0,.131,-.081,.277,.225,.243,13,7);
-  for(let i=0;i<18;i++) {
-    const a=i*TAU/18+.09, x=Math.sin(a),z=Math.cos(a);
-    const side=a<Math.PI?-1:1;
-    const end=z>.53?(elder?.136:.086):-.184-(i%3)*.042;
-    if (covered && z<.474) continue;
-    lock(cloth,i%4===0?lit:hair,[
-      [.09*x,.318,.071*z-.059,.052],
-      [.197*x,.292+.036*Math.cos(3*a),.209*z-.059,covered?.052:.091],
-      [.249*x,.184,.283*z-.074,.073,.058,i%3===0?lit:hair],
-      [.263*x+side*.042,.082+.64*end,.279*z-.044,.04],
-      [.237*x+.058*side,end,.272*z-.021,.007],
-    ]);
+export function rubyPlate(rig,s) {
+  const red=0xc30336;
+  const plate=joint(rig.body,'ruby-pauldron',s*.518,.536,.016,0,0,-s*.264);
+  const {metal:m}=rig.paint(plate);
+  m.stack(red,[[-.299,.374,.349,0,0,0x511332],[-.27,.461,.404,0,0,amber],
+    [-.167,.471,.418,0,0,gold],[-.122,.443,.401,0,0,light],
+    [-.081,.392,.371],[.162,.39,.364,0,0,0xea122a],[.253,.341,.306,0,0,amber],
+    [.287,.302,.268,0,0,gold],[.328,.211,.192,0,0,0xee1442],[.364,.094,.078]],10,
+    {flat:true,warp(p,a,i){p[1]+=.075*Math.cos(a*3)*(i<3?1:-1);}});
+  for (const dir of sides) {
+    const pin=joint(plate,'ruby',s*.187,.128,dir*.312,-.42,(dir<0?Math.PI:0)+dir*s*.419);
+    const finish=rig.paint(pin);
+    const rim=finish.metal;
+    rim.facet(amber,[[0,.279,-.054],[.248,0,-.083],[0,-.304,-.045],[-.248,0,-.071]],
+      [0,0,.061,light]);
+    jewel(finish,ruby,.147,.062,4);
   }
-  if (!elder) {
-    // Loose strands break up the line of the forehead. Nix wears his
-    // hair brushed back on the side with the gold ring and old scar.
-    for (let i=0;i<6;i++) {
-      const x=i*.051-.139, y=.051*Math.sin(i*1.81), drift=rogue?.053:-.031;
-      lock(cloth,i%3?hair:lit,[[x,.264,.086,.034],
-        [x-.044,.212,.168,.044,.056],[x+.009,.186+y,.221,.034],
-        [x+drift,.142+y,.235,.021],[x+drift*.67,.083+y,.254,.012],
-        [x+drift*.26,.049+y,.243,.003]]);
-    }
-  }
-  if (rogue) {
-    metal.tube(gilt,Array.from({length:15},(_,i)=>[
-      .277+.049*Math.cos(i*TAU/14),-.111+.072*Math.sin(i*TAU/14),.092,.013]),5);
-    cloth.tube(0x853d37,[[.114,.146,.206,.004],[.141,.089,.209,.009],[.147,.068,.208,.006]],4);
-    return;
-  }
-  for(const s of sides) {
-    for(let i=0;i<4;i++) {
-      const d=i/4;
-      const x=s*(.23-.181*d), z=.104+.139*d;
-      lock(cloth,hair,[[x,-.032-.163*d,z,.029],
-        [x*.94,-.133-.053*d,z+.016,.031,.026,i===2?lit:hair],
-        [x*.77,elder?-.304:-.221,z+.044,elder?.104:.029],
-        [x*.546,elder?-.426-.095*d:-.253,z+.048,.008]]);
-    }
-    lock(cloth,hair,[[0,-.117,.243,.017],[s*.063,-.12,.231,.032],[s*.146,-.156,.194,.015]]);
-  }
-  if(elder){
-    cloth.oval(hair,0,-.237,.176,.186,.157,.117,11,7);
-    for(const s of sides) {
-      for(let i=0;i<6;i++){
-        const x=(.04+i*.033)*s, end=i*.021;
-        lock(cloth,i%2?lit:hair,[[x,-.177,.197,.065],[x*1.15,-.255,.261,.067,.082],
-          [x*.91,-.398+end,.332,.055,.048,lit],[x*.54,-.481+end,.311,.009]]);
-        lock(cloth,i%2?hair:lit,[[s*.192,.101,-.056,.083],[s*(.253-.026*i),.049,-.179,.096],
-          [s*(.293-.04*i),-.109,-.293,.103,.093,hair],[s*(.337-.059*i),-.373,-.34,.019]]);
-      }
-      const x=s*.111;
-      const braid=joint(rig.head,'beard-braid',x,-.324,.256);
-      const tuft=rig.paint(braid);
-      for(let i=0;i<5;i++) {
-        tuft.cloth.oval(i%2?lit:hair,s*.027*(i%2),-.051*i,.024*i,.072,.064,.071,7,4);
-      }
-      tuft.metal.stack(gilt,[[-.206,.051],[-.183,.084],[-.144,.082]],7,
-        {warp(p){p[2]+=.08;}});
-      rig.before.push(q=>braid.rotation.x=-.182-.177*q.step-.249*q.hurt+.051*q.breath);
-    }
+}
+
+export function orchidPlate(rig,s) {
+  const plate=joint(rig.body,'orchid-pauldron',s*.417,.523,.016,0,0,-s*.23);
+  const m=rig.paint(plate).metal;
+  m.stack(0x493775,[[-.208,.273,.229,0,0,0x1e1434],[-.17,.299,.262,0,0,0x8e79b6],
+    [-.082,.341,.332,0,0,0x41305f],[.057,.381,.271,0,0,0x9988b8],
+    [.1,.371,.251,0,0,0xc3b6ec],[.142,.217,.179,0,0,0x493275]],8,
+    {flat:true,warp(p,a,i){p[1]+=s*Math.sin(a)*(i>2?.111:-.044);}});
+  for (const dir of sides) {
+    m.facet(0x574988,[[s*.091,-.07,dir*.242],[s*.25,.108,dir*.149],
+      [s*.447,.379,dir*.288],[s*.198,.048,dir*.291]],[s*.292,.102,dir*.292,0xe3d7ff]);
   }
 }

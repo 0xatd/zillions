@@ -204,7 +204,7 @@ function gaoler() {
     weight.rotation.set(.111+.277*q.walk-.337*hoist+.119*Math.sin(q.time*2.2)*q.motion,
       -.341*hoist,.11*q.breath+.138*hoist+.084*fall);
   });
-  return {...rig.finish(),height:5.92};
+  return {...rig.finish(),height:6.338};
 }
 
 function revenant(king) {

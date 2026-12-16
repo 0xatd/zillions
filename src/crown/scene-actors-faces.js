@@ -1,4 +1,5 @@
 import { joint, sides, shade, TAU } from '../captains/sculpt.js';
+import { gold, light } from './scene-actors-regalia.js';
 
 const ink=0x1b1027, dusk=0x351d3f, dark=0x21112e, shine=0x69435f;
 const skin=0xef8654, tan=0xbc4c36, fire=0xffad69;
@@ -84,7 +85,7 @@ function forelock(m) {
     [.099,.196,.257,.035],[.067,.135,.283,.002]],[1,0,0]);
 }
 
-export function fenFace(rig,covered) {
+export function fenFace(rig) {
   face(rig,{eye:0x66ff08,flare:0xf0ff32,brow:dark,point:true});
   const {cloth:m}=rig.paint(rig.head);
   forelock(m);
@@ -94,13 +95,84 @@ export function fenFace(rig,covered) {
     swoop(m,dusk,shine,[[s*.173,.082,-.041,.113],[s*.242,-.122,-.027,.116],
       [s*.286,-.211,.091,.075],[s*.28,-.293,.197,.006]],[1,0,0]);
   }
-  if(!covered){
-    m.oval(dark,0,.125,-.084,.302,.258,.306,11,6);
-    for(let i=0;i<9;i++) {
-      const a=-1.52+i*.388,x=Math.sin(a),z=-Math.cos(a);
-      swoop(m,dusk,shine,[[.139*x,.31,-.02,.098],[.246*x,.251+.076*Math.sin(i),.241*z,.128],
-        [.301*x,.112,.306*z,.113],[.349*x,-.02,.398*z,.074],
-        [.396*x,.025*Math.sin(i),.49*z,.002]],[x,0,z]);
-    }
+}
+
+export function pellFace(rig) {
+  const ivory=0xffeff2, wine=0x783751, pearl=0xeacedd;
+  face(rig,{eye:0xffcfd8,flare:ivory,brow:pearl,elder:true});
+  const head=rig.head;
+  head.scale.set(1.272,1.111,1.169);
+  head.position.y=.992;
+  const m=rig.paint(head).cloth;
+  m.oval(pearl,0,.113,-.129,.334,.263,.273,11,6);
+  // A broad swept-back shock of white, read from behind during play.
+  for(let i=-2;i<=2;i++){
+    const x=.067*i,h=.137-.012*Math.abs(i);
+    swoop(m,pearl,ivory,[[x,.195,.12,h*.56],[x,.298,.136,h*.84],
+      [x*1.11,.39,.003,h],[x*1.26,.337,-.226,h*.911],
+      [x*1.15,.229,-.367,h*.611],[x,.246,-.44,.004]],[1,0,0]);
   }
+  const jaw=joint(head,'jaw',0,-.127,.216);
+  const mouth=rig.paint(jaw).cloth;
+  mouth.oval(0x260e28,0,-.086,.028,.192,.115,.062,10,5);
+  mouth.oval(wine,0,-.13,.09,.12,.052,.022,8,4);
+  for(const s of sides) {
+    for(let i=0;i<3;i++){
+      const y=.153-.121*i;
+      swoop(m,pearl,ivory,[[s*.159,y+.059,.007,.101],[s*.278,y,-.023,.087],
+        [s*.364,y+.031,-.164,.124],[s*.386,y+.096,-.28,.086],
+        [s*.398,y+.183,-.363,.004]]);
+    }
+    m.tube(ivory,[[s*.026,.019,.273,.024],[s*.093,.065,.283,.044],
+      [s*.204,.113,.236,.042],[s*.253,.108,.197,.007]],5,{axis:[0,1,0]});
+    // Hooked moustache tips curl back above the pauldrons.
+    swoop(m,pearl,ivory,[[s*.028,-.089,.289,.046],[s*.098,-.061,.322,.057],
+      [s*.204,-.11,.333,.077],[s*.341,-.126,.319,.087],
+      [s*.456,-.079,.27,.057],[s*.531,.016,.204,.037],[s*.523,.139,.187,.003]]);
+    m.tube(ivory,[[0,-.121,.317,.023],[s*.078,-.134,.312,.025],
+      [s*.139,-.162,.253,.021]],5,{axis:[0,1,0]});
+  }
+  for(let i=-1;i<=1;i++) {
+    const braid=joint(jaw,'beard-braid',i*.14,-.132+.023*Math.abs(i),.057);
+    const {cloth,metal}=rig.paint(braid);
+    const r=i?.116:.153;
+    const at=(y,w,z,c)=>[y,r*w,r*w*.818,z,-i*y*.131,c];
+    cloth.stack(pearl,[at(-.563,.011,.189,ivory),at(-.432,.81,.143,pearl),
+      at(-.325,.524,.167,0xc58eab),at(-.186,1,.112,ivory),at(-.076,1,.064),
+      at(.036,.475,.017)],7,{flat:true});
+    metal.stack(gold,[at(-.406,.741,.165),at(-.367,.778,.166,light),at(-.321,.726,.163)],8);
+    rig.before.push(q=>braid.rotation.x=.16*Math.sin(3*q.time+1.18*i)*q.motion-.216*q.step-.332*q.hurt);
+  }
+  rig.before.push(q=>jaw.rotation.x=-.094-.39*q.spell-.11*q.wind+.078*q.breath);
+}
+
+export function nixFace(rig) {
+  const indigo=0x2c124f, plum=0x5930a5;
+  face(rig,{eye:0xff859d,flare:0xffebd9,brow:indigo,smile:true});
+  const {cloth:m,metal}=rig.paint(rig.head);
+  m.oval(indigo,0,.128,-.096,.297,.259,.294,11,6);
+  // The nicked eyebrow sits directly above the gold hoop.
+  m.tube(0x8d1d42,[[-.061,.226,.257,.003],[-.091,.126,.256,.013],[-.128,.065,.273,.009]],4);
+  m.tube(0xa8284a,[[-.12,-.008,.255,.016],[-.183,-.079,.228,.019],
+    [-.169,-.092,.226,.012],[-.197,-.187,.191,.002]],5);
+  metal.tube(gold,Array.from({length:16},(_,i)=>{
+    const a=i*TAU/15;
+    return [-.325-.061*Math.cos(a),-.104+.094*Math.sin(a),.146+.03*Math.cos(a),.025];
+  }),6);
+  for(let i=0;i<9;i++){
+    const a=-1.74+i*.434,x=Math.sin(a),z=-Math.cos(a);
+    const y=.258+.161*Math.sin(i*2.73);
+    swoop(m,indigo,plum,[[.047*x,.216,.136,.133],[.172*x,.238,.222*z,.156],
+      [.324*x,.242,.32*z,.14],[.434*x,y,.476*z,.093],
+      [.532*x,y+.126,.598*z,.002]],[x,0,z]);
+  }
+  swoop(m,indigo,plum,[[-.147,.216,.189,.042],[.012,.367,.211,.142],
+    [.261,.384,.214,.166],[.387,.295,.226,.113],
+    [.427,.176,.226,.064],[.402,-.014,.287,.004]]);
+  swoop(m,indigo,plum,[[-.038,.276,.143,.121],[.128,.428,.162,.16],
+    [.287,.529,.027,.081],[.392,.663,-.142,.002]]);
+  swoop(m,indigo,plum,[[-.114,.308,.187,.089],[-.226,.42,.226,.076],
+    [-.341,.413,.211,.065],[-.441,.422,.137,.004]]);
+  swoop(m,indigo,plum,[[-.092,.29,.177,.043],[-.168,.288,.252,.077],
+    [-.239,.173,.258,.039],[-.213,.047,.251,.003]],[1,0,0]);
 }
