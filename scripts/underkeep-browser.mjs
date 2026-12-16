@@ -86,7 +86,10 @@ try {
   assert.match(await g.getAttribute('[data-slot="0"]','aria-label'),/tonic/i);
   assert.match(await g.innerText('.rc-name'),/Mira/);
   console.log('Rejoining preserves seat, team, hero and purchase.');
+  // Do not confuse a still-visible pre-disconnect HUD with a restored seat.
+  const prior=await g.locator('.uk-hud').elementHandle();
   await h.reload();
+  await prior.waitForElementState('hidden');
   await fight(h);
   await fight(g);
   await find(g,'.rc-name','Mira');

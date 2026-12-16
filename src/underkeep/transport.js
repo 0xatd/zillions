@@ -71,6 +71,17 @@ export function advertise(room,count) {
   return ()=>{clearInterval(timer);list.send({type:'closed',room});list.close();};
 }
 
+// Shader compilation can stall the main thread. Give an arena rebuild
+// time to finish. After a local stall, send a probe and let already queued
+// messages run before treating the far end as silent. WebRTC close events
+// still release the connection immediately.
+export const LOAD_TIMEOUT=90000;
+export function silent(peer,now) {
+  if (now-peer.last<=18000 || now<peer.loadingUntil) return false;
+  peer.probeAt ??= now;
+  return now-peer.probeAt>=3000;
+}
+
 export function connect(room,host,{open,data,lost,status}) {
   if(!validCode(room)) throw Error('Invalid room code');
   const id=randomCode(), peers=new Map(), waiting=new Map();
@@ -115,6 +126,7 @@ export function connect(room,host,{open,data,lost,status}) {
       net.onMessage=packet=>{
         if (peers.get(remote)!==peer || !peer.live || !packet || typeof packet!=='object') return;
         peer.last=Date.now();
+        peer.probeAt=null;
         if(packet.type!=='beat') data(peer,packet);
       };
       net.onClose=()=>drop(peer);
@@ -161,7 +173,7 @@ export function connect(room,host,{open,data,lost,status}) {
     for(const peer of peers.values()) {
       if(!peer.live) {
         if (now-peer.created>11000) drop(peer);
-      } else if (now-peer.last>18000) drop(peer);
+      } else if (silent(peer,now)) drop(peer);
       else peer.send({type:'beat'});
     }
     if(!host && !peers.size) hello();

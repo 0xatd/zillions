@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { session } from '../src/underkeep/session.js';
-import { randomCode } from '../src/underkeep/transport.js';
+import { randomCode, silent, LOAD_TIMEOUT } from '../src/underkeep/transport.js';
 import { checksum } from '../src/underkeep/round.js';
 
 // Queue packets until the next flush, like an ordered data channel. Keep
@@ -41,16 +41,59 @@ function lobby(t) {
       const copy=JSON.parse(JSON.stringify(msg));
       mail.push(()=>{if(open) handler.data(to(),copy);});
     };
-    const hostLink={close,seat:undefined,send:pipe(client,()=>guestLink)};
-    const guestLink={close,send:pipe(server,()=>hostLink)};
+    let hostLink={close,seat:undefined,send:pipe(client,()=>guestLink)};
+    let guestLink={close,send:pipe(server,()=>hostLink)};
     // The real transport checks unauthenticated links after seven seconds.
     // Model the first guest claim on the live link directly.
     client.open(guestLink);
     flush();
+    guest.reconnect=()=>{
+      close();
+      flush();
+      open=true;
+      hostLink={close,send:pipe(client,()=>guestLink)};
+      guestLink={close,send:pipe(server,()=>hostLink)};
+      client.open(guestLink);
+      flush();
+      return hostLink;
+    };
     return guest;
   };
   return {join,host,flush,errors};
 }
+
+test('a slow arena rebuild survives missed heartbeats and silence still expires',()=>{
+  const peer={last:1000,loadingUntil:1000+LOAD_TIMEOUT};
+  for(let ms=1000;ms<=65000;ms+=1600) assert.equal(silent(peer,ms),false);
+  assert.equal(peer.probeAt,undefined);
+  peer.loadingUntil=0;
+  // A blocked client must get a turn to process queued packets too.
+  assert.equal(silent(peer,66000),false);
+  assert.equal(silent(peer,67600),false);
+  assert.equal(silent(peer,69200),true);
+});
+
+test('a returning hero keeps bot cover until its own screen is ready',t=>{
+  const {host,join,flush,errors}=lobby(t);
+  const a=join('turtle');
+  a.send({type:'ready'});flush();
+  host.send({type:'start'});flush();
+  a.send({type:'loaded'});host.send({type:'loaded'});flush();
+  host.tick();flush();
+  const link=a.reconnect();
+  const now=Date.now();
+  assert.ok(link.loadingUntil>now+60000);
+  assert.equal(a.id,host.id);
+  for(let i=0;i<20;i++) {host.tick();flush();}
+  assert.equal(host.round.game.bots[a.seat],true);
+  assert.equal(checksum(a.round.game),checksum(host.round.game));
+  a.send({type:'loaded'});flush();
+  assert.equal(link.loadingUntil,0);
+  host.tick();flush();
+  assert.equal(host.round.game.bots[a.seat],false);
+  assert.equal(checksum(a.round.game),checksum(host.round.game));
+  assert.deepEqual(errors,[]);
+});
 
 test('Loading gate releases a player that leaves while opening the arena',t=>{
   const {host,join,flush}=lobby(t);

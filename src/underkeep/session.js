@@ -1,4 +1,4 @@
-import {connect,advertise,randomCode,validCode} from './transport.js';
+import {connect,advertise,randomCode,validCode,LOAD_TIMEOUT} from './transport.js';
 import {frame,history,newRound,tick,accept,queue,substitute,validSeat} from './round.js';
 import {readSeats,lineup,admit,choose,swap,computer,canStart,fill} from './lobby.js';
 
@@ -65,6 +65,7 @@ export function session({role,room,key,listed=false,saved,change,notice,fail,net
     for(const peer of links.values()) peer.send(message);
   }
   function replay(peer) {
+    if(s.phase==='playing') peer.loadingUntil=Date.now()+LOAD_TIMEOUT;
     peer.send({type:'begin',initial:s.round.initial,id:s.id,waiting:s.waiting,restoring:true});
     history(s.round,packet=>peer.send({type:'past',packet}));
     peer.send({type:'live'});
@@ -88,7 +89,11 @@ export function session({role,room,key,listed=false,saved,change,notice,fail,net
     if(previous) reject(previous,'moved');
     awayAt.delete(seat);
     s.slots[seat].away=false;
-    if(s.round) substitute(s.round,seat,false);
+    // Keep bot cover through history replay and the first new WebGL frame.
+    if(s.phase==='playing') {
+      peer.returning=true;
+      substitute(s.round,seat,true);
+    }
     peer.send({type:'ticket',ticket:tokens[seat]});
     update();
     if (s.round) replay(peer);
@@ -123,11 +128,12 @@ export function session({role,room,key,listed=false,saved,change,notice,fail,net
     loaded.clear();
     for(const p of s.slots) p.ready=p.bot;
     update();
+    for(const peer of links.values()) peer.loadingUntil=Date.now()+LOAD_TIMEOUT;
     sendAll({type:'begin',id:s.id,initial:s.round.initial,waiting:true});
     readyTimer=setTimeout(()=>{
       for(const [seat,peer] of links) if(!loaded.has(seat)) peer.close();
       loadedCheck();
-    },30000);
+    },LOAD_TIMEOUT);
   }
   function lobby() {
     if(!hosting || s.phase!=='result') return;
@@ -144,7 +150,15 @@ export function session({role,room,key,listed=false,saved,change,notice,fail,net
   }
   function action(seat,msg) {
     const {type}=msg;
-    if(type==='loaded') {loaded.add(seat);loadedCheck();return;}
+    if(type==='loaded' && s.phase==='playing') {
+      const peer=links.get(seat);
+      if(peer) {
+        peer.loadingUntil=0;
+        if(peer.returning) substitute(s.round,seat,false);
+        peer.returning=false;
+      }
+      loaded.add(seat);loadedCheck();return;
+    }
     if(type==='input' && s.phase==='playing' && !s.waiting) return queue(s.round,seat,msg.cmd);
     if (type==='leave' && seat) return dismiss(seat);
     if (s.phase==='result' && type==='again') return vote(seat);
