@@ -1,20 +1,24 @@
+import { lanternTower, vault } from './scene-env-masonry.js';
+import { riverGate } from './scene-env-keep.js';
 import { keep } from '../briarford-keep.js';
 import { post, landmark } from './scene-landmarks.js';
 import { protectSight } from '../briarford-clearance.js';
 import { shade, sides, TAU } from '../captains/sculpt.js';
-import { Stonework, facing, house, granite, stone, cut, iron, oak, brass, gold, sun } from '../briarford-heraldry.js';
+import { Stonework, facing, house, granite, stone, cut, iron, oak, brass, gold } from '../briarford-heraldry.js';
 import { randomPaint } from './scene-ground.js';
 
 const amber=shade(0xffbc59,2.2);
-const dark=0x3b3647;
+
 
 function crenellations(a,width,depth,base) {
   const count=Math.max(2,Math.round(width/.96));
   for(const side of sides) {
     for(let j=0;j<count;j++) {
       const x=width*((j+.5)/count-.5);
-      a.block(stone,x,base,side*depth,.58,.44,.36);
-      a.block(cut,x,base+.39,side*depth,.64,.12,.42);
+      const h=(j>0&&j<count-1?.294:.581)+.036*Math.sin(2.3*j);
+      a.block(stone,x,base,side*depth,.56,h,.364);
+      a.block(cut,x,base+h-.039,side*depth,.617,.112,.439);
+      a.block(granite,x,base-.379,side*(depth+.166),.294,.374,.266);
     }
   }
 }
@@ -26,11 +30,13 @@ function wall(b) {
   a.course(0,0,w/2,r,.03,[[-.08,0,granite],[.46,0,stone],[.7,-.14,stone],
     [1.87,-.14,stone],[1.95,0,granite],[2.12,0,cut],[2.18,0,granite]]);
   const n=Math.max(2,Math.ceil(w/.9));
+  const rand=randomPaint(6221+b.id);
   for(let i=0;i<n;i++) {
     const x=-w/2+w/n*(i+.5);
     a.block(0x83776c,x,2.18,0,w/n-.018,.056,1.17,0,.018);
     for(let row=0;row<4;row++) {
-      a.block((i+row)%3===0?0x837672:0xaa9075,x,.57+row*.319,r-.14,w/n-.018,.307,.14,0,.021);
+      const c=shade(row===0?granite:stone,.754+rand()*.39);
+      a.block(c,x,.57+row*.319,r-.14,w/n-.018,.307,.09+rand()*.164,0,.034);
     }
   }
   for(const s of sides) {
@@ -64,7 +70,7 @@ function winch(a,s,sash) {
 
 function treeSeal(a,paint) {
   const relief=shade(gold,2.1);
-  const at=facing(0,.919);
+  const at=facing(0,1.178);
   a.facet(brass,[at(-.62,3.45,0),at(.62,3.45,0),at(.56,2.74,0),
     at(0,2.34,0),at(-.56,2.74,0)],at(0,2.94,.06));
   a.facet(paint.shadow,[at(-.55,3.38,.07),at(.55,3.38,.07),at(.49,2.781,.07),
@@ -85,18 +91,18 @@ function gate(b,light) {
   // Open arch, raised portcullis, paired brass winches. The opening
   // deliberately remains clear for friendly movement in both directions.
   const r=w-.55;
-  const arc=(v,up,y,c)=>[r*Math.cos(v),1.21+1.21*Math.sin(v)+up,y,c];
-  const section=(t)=>[arc(t,0,-.87,iron),arc(t,0,.87,granite),arc(t,.469,.87,stone),arc(t,.469,-.87,cut)];
-  for(let i=0;i<15;i++) {
-    const t=i*Math.PI/15+.004;
-    a.patch(stone,[section(t),section(t+Math.PI/15-.008)],{closed:true,caps:true,flat:true});
-  }
+  vault(a,0,0,1.21,r,1.21,.469,.87,granite,cut,15);
   for(const s of sides) {
     const x=(w-.34)*s;
     a.course(x,0,.46,.96,.124,[[-.11,.124,iron],[.36,.09,granite],[.48,.04,cut],
       [1.85,0,stone],[2,.077,gold],[2.11,.077,granite],[2.52,.098,stone],
       [2.67,.15,cut],[2.82,.15,granite],[3.09,.17,paint.roof],[3.24,.17,gold]]);
-    a.drum(x,0,[[3.25,.238,brass],[3.67,.371,iron],[3.74,.375,gold],[3.8,.325,amber]]);
+    a.drum(x,0,[[3.25,.398,brass],[3.31,.394,gold],[3.456,.243,iron],
+      [3.67,.371,iron],[3.74,.375,gold],[3.8,.325,amber]]);
+    for(let i=0;i<6;i++) {
+      const t=i*TAU/6,u=Math.sin(t),v=Math.cos(t);
+      a.tube(brass,[[x+.266*u,3.44,.266*v,.046],[x+.461*u,3.953,.461*v,.022]],4);
+    }
     a.banner(facing(x,.996),2.859,.818,1.989,paint);
     winch(a,s,b.side===1?paint.cloth:0x43d88f);
     light(x,0,3.79,.93);
@@ -111,28 +117,21 @@ function gate(b,light) {
   a.block(gold,0,3.11,0,b.w-.4,.144,1.56);
   a.block(paint.shadow,0,3.25,0,b.w-.4,.065,1.44);
   a.block(paint.cloth,0,3.32,0,b.w-.4,.028,.903);
-  a.drum(0,0,[[3.32,.712,iron],[3.45,.721,gold],[3.509,.66,paint.cloth]]);
+  a.drum(0,0,[[3.32,.712,iron],[3.45,.721,gold],[3.509,.647,paint.shadow]]);
+  for(let i=0;i<8;i++) {
+    const t=i*TAU/8, u=Math.sin(t), v=Math.cos(t);
+    const w=i%2?.465:.664;
+    a.triangle(gold,[u*.126-v*.122,3.516,v*.126+u*.122],[w*u,3.519,w*v],
+      [u*.126+v*.122,3.516,v*.126-u*.122]);
+  }
+  a.drum(0,0,[[3.513,.218,brass],[3.581,.182,gold],[3.679,.123,amber]]);
   treeSeal(a,paint);
   return a.finish('sun-gate');
 }
 
 function tower(b,light) {
-  const a=new Stonework(), paint=house(b.side===1);
-  a.drum(0,0,[[-.14,1.496,dark],[.183,1.49,stone],[.312,1.48,cut],[.77,1.29,stone],
-    [.90,1.31,cut],[.98,1.23,granite],[3.09,1.13,stone],[3.22,1.17,sun],[3.26,1.26,iron],
-    [3.52,1.489,stone],[3.61,1.51,cut],[3.71,1.51,brass],[3.79,1.44,granite]]);
-  for(let i=0;i<8;i++) {
-    const angle=i*TAU/8;
-    const x=Math.sin(angle)*1.27,z=Math.cos(angle)*1.27;
-    const at=facing(0,0,angle,1.204);
-    if(i%2===0)a.banner(at,3.044,1.09,1.842,paint);
-    else a.window(at,1.56,.32,1.16);
-    a.block(stone,x,3.754,z,.726,i%2?.6:.818,.42,-angle);
-    a.block(i%2?cut:gold,x,i%2?4.31:4.55,z,.791,.124,.491,-angle);
-  }
-  a.drum(0,0,[[3.78,.992,iron],[3.89,.93,cut],[4.04,.734,granite],[4.29,.447,brass],
-    [4.71,.62,iron],[4.81,.62,gold],[4.84,.47,amber]]);
-  light(0,0,4.847,1.46);
+  const a=new Stonework();
+  lanternTower(a,house(b.side===1),light);
   return a.finish('watchtower');
 }
 
@@ -157,6 +156,11 @@ export function ramparts(world,g,p,lights) {
     let mesh, height;
     switch(b.kind) {
       case 'keep':
+        if(g.mission.kind==='hold'&&g.mission.id===1) {
+          mesh=riverGate(light);
+          height=8.64;
+          break;
+        }
         mesh=keep(b.side===1,true);
         mesh.scale.set((b.w-.32)/4.94,1.076,(b.d-.4)/4.86);
         for(const s of sides)light(2.73*s,2.47,4.73,.714);
@@ -165,12 +169,12 @@ export function ramparts(world,g,p,lights) {
       case 'wall':
         mesh=wall(b);height=2.65;break;
       case 'tower':
-        mesh=tower(b,light);height=5.1;break;
+        mesh=tower(b,light);height=6.2;break;
       case 'gate':
         mesh=gate(b,light);height=3.72;break;
       case 'house':
         mesh=landmark(b,light,p.lot||g.mission.biome,p);
-        height=5.46;
+        height=6.46;
         break;
       default:
         mesh=post(b,p.standard);height=3.62;

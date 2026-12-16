@@ -1,7 +1,7 @@
-import { bannerName, paintCaptain } from '../briarford.js';
+import { bannerName } from '../briarford.js';
 import { order, skills, POWERS } from './sim.js';
 import { banner, bar, bindBanner, companionTip, percent, spellBook, write } from './command-banner.js';
-import { emblem, equipment, sigil, spells } from './command-art.js';
+import { emblem, equipment, portrait, sigil, spells } from './command-art.js';
 import { battleAudio, battlePreferences } from './command-audio.js';
 import { battleInput, label, slotLabel } from './command-input.js';
 import { gear, gearTip, market } from './command-shop.js';
@@ -18,7 +18,7 @@ function markup(delve) {
     <div class="rc-points" aria-hidden="true"></div>
     ${banner(delve)}
     <div class="rc-news" role="status" hidden></div>
-    <canvas class="rc-map" aria-label="Battlefield map. Select a position to look there." width="320" height="256"></canvas>
+    <div class="rc-atlas rc-panel"><canvas class="rc-map" aria-label="Battlefield map. Select a position to look there." width="320" height="256"></canvas></div>
     <div class="rc-lower">
       <div class="rc-speech" role="status" aria-atomic="true" hidden><strong></strong> <span></span></div>
       <div class="rc-fallen" hidden><strong></strong><span></span></div>
@@ -40,7 +40,7 @@ function markup(delve) {
         </button>
         <div class="rc-powers">${[0,1,2,3,4].map(skillButton).join('')}</div>
         <div class="rc-pack"></div>
-        <button type="button" class="rc-shop">${sigil('shop')}<span>Shop <kbd></kbd></span><b></b></button>
+        <button type="button" class="rc-shop">${equipment('coins')}<span>Shop <kbd></kbd></span><b></b></button>
       </div>
     </div>
     <div class="rc-tooltip" role="tooltip" hidden><strong></strong><span></span><small></small></div>
@@ -83,7 +83,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     const icon = el.querySelector('i');
     const spell=books[i];
     if (spell?.empowered) el.classList.add('rc-empowered');
-    icon.innerHTML = spell ? emblem(h.key,i) : sigil('dodge');
+    icon.innerHTML = emblem(h.key,i);
     write(el.querySelector('kbd'),label(spell?'ability'+(i+1):'dodge'));
     const name=spell?.name || 'Dodge';
     el.setAttribute('aria-label',name);
@@ -91,7 +91,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   });
   const vitals=['health','mana','xp'].map(key=>({bar:q('.rc-'+key+' i'),label:q('.rc-'+key+' b')}));
   const ui = {hero:q('.rc-name strong'),level:q('.rc-hero .rc-face b'),mode:q('.rc-name span')};
-  paintCaptain(face,h.key);
+  face.insertAdjacentHTML('afterbegin',portrait(h.key));
   write(ui.hero,captain);
   write(q('.rc-shop kbd'),label('build'));
   write(q('.rc-return span'),'Follow ' + captain + (touch ? '' : ' · ' + label('camera_center')));
@@ -301,7 +301,9 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     select(button);
   });
   on(modal,'cancel',event=>{event.preventDefault();menu();});
-  on(root,'pointerover',event=>{
+  // The mission brief may leave a stationary cursor over a new tile.
+  // Wait for deliberate movement so an automatic tooltip cannot hide dialogue.
+  on(root,'pointermove',event=>{
     const button=event.target.closest('button');
     if (button && event.pointerType==='mouse' && button!==tipped) showTip(button);
   });

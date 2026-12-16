@@ -1,8 +1,17 @@
+import { poseTime, attackPhase } from './scene-timing.js';
+import { rangerSpells } from './scene-spells.js';
 import { TAU } from '../captains/sculpt.js';
 
 const cap = t=>Math.min(1,Math.max(0,t));
 const mint='#75ffda', gold='#ffd37a', scarlet='#ff674f', ink='#0a1423';
 const team = side=>side===0?mint:side===1?scarlet:gold;
+
+// Gates are cut away in 3D when Fen crosses them. Their projected health
+// bars must leave the same opening. Keep a damaged gate visible below him.
+export function clearGateBar(center,width,base,top,scale,damaged,markerY=-Infinity) {
+  if(Math.abs(center.x-base.x)>width*.5+scale || center.y<top.y-12 || center.y>base.y+10)return center;
+  return damaged?{x:center.x,y:Math.max(base.y+18,markerY+.81*scale+10)}:null;
+}
 
 function softDisc(colors) {
   const canvas=document.createElement('canvas');
@@ -26,6 +35,7 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
   const glow=softDisc(['#fffee6','#ffb42daa','#ff57086a','#ff530723','#ff520000']);
   const smoke=softDisc(['#251926ed','#382e40ca','#53475a8c','#6c505800']);
   const spark=softDisc(['#f8fff3','#9fffeea3','#41f8f621','#83fff900']);
+  const spells=rangerSpells(ctx,view,disc,glow,spark);
   const active=[], concealed=new Set(), bars=[], strikes=new Map();
   const {project}=view;
   let p, w, h, vignette, mark, now=0;
@@ -39,8 +49,8 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
     const radius=Math.hypot(w,h)*.5;
     vignette=ctx.createRadialGradient(w*.5,h*.49,radius*.32,w*.5,h*.5,radius);
     vignette.addColorStop(0,'#100f2200');
-    vignette.addColorStop(.78,'#100f2234');
-    vignette.addColorStop(1,'#0a1125a1');
+    vignette.addColorStop(.78,'#08162642');
+    vignette.addColorStop(1,'#051022c6');
   }
   function disc(tex,pt,r,opacity=1) {
     ctx.globalAlpha=cap(opacity);
@@ -162,28 +172,15 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
         for(let j=0;j<9;j++) {
           const f=(t*.27+j*.111+phase)%1;
           const dx=f*f*1.42+f*.24*Math.cos(j*4.3);
-          disc(smoke,{x:pt.x-size*dx,y:pt.y-size*(.31+2.67*f)},size*(.47+.8*f),.88*(1-f*f));
+          disc(smoke,{x:pt.x-size*dx,y:pt.y-size*(.63+2.89*f)},size*(.41+.86*f),light.opacity*(.21+.71*Math.sin(f*Math.PI))*(1-f*f));
         }
       }
       ctx.globalCompositeOperation='lighter';
-      disc(light.ghost?spark:glow,pt,size*1.93,.47+.064*Math.sin(7*t+phase));
-      for(let j=0;j<5;j++) {
-        const q=phase+2.67*j;
-        const y=size*(light.smoke?1.9:1.25)*(.35+.087*Math.sin(10*t+q)+.124*Math.cos(q+t*7));
-        const x=pt.x+size*(light.smoke?.267:.14)*Math.sin(q);
-        const tip=x-.32*y+.14*size*Math.cos(t*6+q);
-        ctx.fillStyle=light.ghost?palette.mist+'98':j%2?'#feb52baf':'#ff650f97';
-        ctx.beginPath();
-        ctx.moveTo(x,pt.y+size*.045);
-        ctx.bezierCurveTo(x-size*.28,pt.y,tip,pt.y-y*.79,tip,pt.y-y*1.49);
-        ctx.bezierCurveTo(tip,pt.y-y*.78,x+size*.37,pt.y-y*.04,x,pt.y+size*.045);
-        ctx.fill();
-      }
-      if(!calm) {
+      if(!calm&&light.opacity>.27) {
         for(let j=0;j<6;j++) {
           const f=(phase+1.37*j+t*.54)%1;
           ctx.fillStyle=light.ghost?palette.mist+'ba':f<.62?'#ffcc63b0':'#fe573599';
-          ctx.fillRect(pt.x+size*f*.35*Math.cos(j*1.78+t),pt.y-size*(.32+f*1.41),1.4,2.18);
+          ctx.fillRect(pt.x+size*f*(.75*Math.cos(j*1.78+t)-.61*f),pt.y-size*(.44+f*2.41),1.39,2.78);
         }
       }
       ctx.globalCompositeOperation='source-over';
@@ -289,8 +286,15 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       } else if (b.kind!=='wall'&&b.kind!=='house') {
         if(b.id===api.hover||b.id===g.hero.target)ring(pt,b.w*.556,scarlet,2);
         if (b.kind==='gate' || b.hp<b.maxHp || b.id===api.hover) {
-          const center=project(b.x,b.z,height+.17);
-          queueBar(center,Math.min(92,b.w*p*.42),b.hp/b.maxHp,team(b.side),b.kind==='keep',0,1);
+          const width=Math.min(92,b.w*p*.42);
+          let center=project(b.x,b.z,height+.17);
+          if(b.kind==='gate'&&g.hero.hp>0) {
+            const {x,z,id}=g.hero;
+            const top=project(x,z,(cast.living.get(id)?.height||3)+.25);
+            const focused=g.focus?.x===b.x&&g.focus.z===b.z;
+            center=clearGateBar(center,width,project(x,z),top,p,b.hp<b.maxHp,focused?pt.y:undefined);
+          }
+          if(center)queueBar(center,width,b.hp/b.maxHp,team(b.side),b.kind==='keep',0,1);
         }
       }
     }
@@ -308,8 +312,11 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       }
       if(u.shield>0) {
         const pos=project(u.x,u.z,actor.height*.45);
-        ctx.beginPath();ctx.arc(pos.x,pos.y,p*actor.height*.51,0,TAU);
-        ctx.strokeStyle='#96e9ffc9';ctx.lineWidth=1.7;ctx.stroke();
+        if(g.hero.key==='sniper'&&!u.side)spells.shield(pos,p*actor.height*.469,t);
+        else {
+          ctx.beginPath();ctx.arc(pos.x,pos.y,p*actor.height*.51,0,TAU);
+          ctx.strokeStyle='#96e9ffc9';ctx.lineWidth=1.7;ctx.stroke();
+        }
       }
       const center=project(u.x,u.z,actor.height+.25);
       if(u.keyBearer)keyIcon(center.x+Math.min(36,p*1.1)+12,center.y-9);
@@ -418,8 +425,8 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
     if(target?.node.visible===false)return;
     const pt=project(e.x,e.z);
     if (e.type==='attack') {
-      const f=cap(age/(e.ranged?.193:.17));
-      if(f>=1 || cast.living.get(e.source)?.node.visible===false)return;
+      const f=attackPhase(e,g.hero,age);
+      if(f<0 || f>=1 || cast.living.get(e.source)?.node.visible===false)return;
       const emitter=cast.living.get(e.source);
       const start=project(e.x,e.z,emitter?emitter.height*.6:e.kind==='keep'?5.6:4.7);
       const end=project(e.toX,e.toZ,(target?.height||2)*.54);
@@ -427,10 +434,11 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       const color=e.side===1?'#ff6c4a':hero?'#ffdf7a':mint;
       ctx.globalAlpha=1-f;
       if(e.ranged) {
-        stroke(start,end,color+'66',hero?4:2);
-        const q=Math.min(1,f*1.6);
-        const along=v=>({x:start.x+(end.x-start.x)*v,y:start.y+(end.y-start.y)*v});
-        stroke(along(Math.max(0,q-.227)),along(q),color,hero?3:1.7);
+        const q=Math.min(1,f*1.39);
+        const along=v=>({x:start.x+(end.x-start.x)*v,
+          y:start.y+(end.y-start.y)*v-p*.52*Math.sin(v*Math.PI)});
+        if(hero&&!calm)spells.shaft(along(Math.max(0,q-.28)),along(q),p*.053,cap(3.2*(1-f)));
+        else stroke(along(Math.max(0,q-.226)),along(q),color,1.98);
       } else {
         ctx.beginPath();
         const a=Math.atan2(end.y-start.y,end.x-start.x);
@@ -445,13 +453,15 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       const pos=project(e.x,e.z,death?.26:(target?.height||1.3)*.57);
       const f=cap(age/(death?.42:.2));
       if(f>=1)return;
-      if(death)ring(pos,.4+.58*f,team(e.side)+'8f',1.4);
+      if(death)disc(smoke,pos,p*(.48+.86*f),.77*(1-f));
       const large=e.critical||death;
       disc(e.side===1?glow:spark,pos,p*(large?.86:.38),.74*(1-f));
       if(!calm&&large)for(let i=0;i<6;i++) {
-        const r=p*(.08+f*.73), a=i*TAU/6+e.seq;
-        ctx.fillStyle=gold;
-        ctx.fillRect(pos.x+r*Math.cos(a),pos.y+r*Math.sin(a)-Math.sin(f*Math.PI)*12,2.2,2.2);
+        const r=p*(.08+f*(i%2?.71:1.16)), a=i*TAU/6+e.seq;
+        const ember=v=>({x:pos.x+Math.cos(a)*v,y:pos.y+Math.sin(a)*v-Math.sin(f*Math.PI)*p*.31});
+        ctx.globalAlpha=1-f;
+        stroke(ember(r*.7),ember(r),gold,1.7);
+        ctx.globalAlpha=1;
       }
       return;
     }
@@ -471,6 +481,7 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       return;
     }
     if(e.type==='dodge' || e.type==='cast') {
+      if(g.hero.key==='sniper'&&!calm)return spells.cast(e,age);
       const f=cap(age/.58);
       const line=e.slot===3&&g.hero.key!=='turtle';
       const dash=e.type==='dodge'||(e.slot===1&&g.hero.key==='sniper')||(e.slot===0&&g.hero.key==='turtle');
@@ -484,22 +495,6 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       ctx.globalAlpha=1-f;
       ring(pt,r*(1-(1-f)**4),color,2.38,color+'24');
       ctx.globalAlpha=1;
-      if (g.hero.key==='sniper' && e.slot===0 && !calm) {
-        const points=32;
-        for(let j=0;j<points;j++) {
-          const d=r*Math.sqrt((j+.5)/points),a=j*2.4;
-          const q=cap(f*1.63-.58*(j%7)/6);
-          const x=e.x+d*Math.cos(a),z=e.z+d*Math.sin(a);
-          const y=(1-q)**2*6.4;
-          const tip=project(x-y*.274,z+y*.12,y);
-          const end=project(x-y*.274-.36,z+y*.12+.137,y+1.354);
-          ctx.globalAlpha=q<1?.96:cap(1-f)*1.35;
-          stroke(tip,end,'#293634',3.5);
-          stroke(tip,end,'#deee69',1.6);
-          ctx.globalAlpha=1;
-          if(y<.2)disc(spark,tip,9,1-f);
-        }
-      }
       return;
     }
     if(e.type==='level'||e.type==='respawn'||e.type==='heal'||e.type==='capture'||e.type==='pickup') {
@@ -518,7 +513,7 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       active.push(event);
     },
     draw(api,g,time,calm) {
-      now=g.time;
+      now=poseTime(g);
       p=view.pixels;
       const t=calm?0:time;
       ctx.clearRect(view.rect.x,view.rect.y,w,h);

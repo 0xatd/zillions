@@ -1,3 +1,4 @@
+import { loadPaint } from './paint.js';
 import { doorKnock } from './command-audio.js';
 import { script, companions, paths, frame } from './chronicle.js';
 import { POWERS } from './sim-gear.js';
@@ -195,8 +196,9 @@ async function battle() {
   if (fighting) return;
   if (!setup) return home();
   fighting=true;
-  root.className='';
-  root.innerHTML='<div class="load" role="status">Gathering your company…</div>';
+  root.className='travel';
+  root.innerHTML=`<div class="load" role="status">${panel(setup[0].room,0)}
+    <div><small>Gathering your company</small>${setup[0].title}</div></div>`;
   let scene,hud,raf;
   function clear() {
     fighting=false;
@@ -216,13 +218,15 @@ async function battle() {
       <div class="actions">${btn('start','Try again','primary')}${btn('home','Return','minor')}</div></div>`);
   }
   try {
-    const [sim,world,commands]=await Promise.all([import('./sim.js'),import('./scene.js'),import('./command.js')]);
+    const [sim,world,commands,paint]=await Promise.all([
+      import('./sim.js'),import('./scene.js'),import('./command.js'),loadPaint(setup[0].kind),
+    ]);
     const g=sim.createBattle(...setup);
     root.hidden=true;
     arena.innerHTML='<canvas id="battle-field" aria-label="Battlefield"></canvas><div id="battle-ui"></div>';
     arena.hidden=false;
     const canvas=arena.firstElementChild;
-    scene=world.createScene(canvas,g);
+    scene=world.createScene(canvas,g,paint);
     canvas.addEventListener('webglcontextlost',()=>{if(canvas.isConnected) failed(Error('Lost WebGL context.'));},{once:true});
     hud=commands.mountBattle(arena.lastElementChild,g,scene,{
       onExit(){clear();home();},

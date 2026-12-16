@@ -1,3 +1,4 @@
+import { vault } from './scene-env-masonry.js';
 import { Stonework, facing, granite, iron, brass, gold, oak } from '../briarford-heraldry.js';
 import { shade, TAU, sides } from '../captains/sculpt.js';
 import { bronzeBell } from './scene-landmarks.js';
@@ -41,13 +42,35 @@ function pier(a,x,z,h,p,w=.41) {
   for(const y of [.837,h-.942])a.drum(x,z+w,[[y,.094,brass],[y+.092,.091,steel]],5);
 }
 
-function bars(a,left,right,z,y,h,spacing) {
+function bars(a,left,right,z,y,h,spacing,rise=0) {
   const count=Math.ceil((right-left)/spacing);
   for(let j=0;j<count;j++) {
     const x=left+(j+.5)*(right-left)/count;
-    a.drum(x,z,[[y,.099,soot],[y+.216,.057,iron],[h-.312,.064,steel],[h,.093,iron]],5);
+    const crown=h+rise*Math.sqrt(1-(2*(x-left)/(right-left)-1)**2);
+    a.drum(x,z,[[y,.099,soot],[y+.216,.057,iron],[crown-.312,.064,steel],[crown,.093,iron]],5);
   }
   for(const v of [y+.311,h-.473])a.block(steel,(left+right)/2,v,z+.035,right-left,.113,.127);
+}
+
+// The tie on the wake-up grille is the scrap Fen kept after Highmere.
+// It belongs to the barred wall so it shares the captain's cutaway.
+function greenTie(a,x,y) {
+  const silk=shade(0x5bef5a,3.58), fold=0x1aa86a, edge=0xdcfca4;
+  a.tube(fold,[[x-.168,y+.066,.091,.127],[x,y+.028,-.143,.134],
+    [x+.146,y-.037,.077,.125],[x,y-.081,.142,.126],[x-.162,y-.049,.039,.114]],6);
+  a.oval(silk,x,y,-.213,.225,.192,.147,6,4);
+  // One folded end is snagged over the coping.
+  a.patch(silk,[[0,0,-.243],[.051,.414,-.308],[.148,.638,-.157],[.298,.654,.206],
+    [.457,.428,.334]].map(([u,h,z])=>[
+    [x+u-.151,y+h,z,fold],[x+u,y+h+.05,z-.041,silk],[x+u+.143,y+h,z,edge]]));
+  for(const s of sides) {
+    a.patch(silk,[[0,0,-.216,.081],[.117,-.161,-.321,.149],
+      [.283,-.407,-.329,.179],[.497,-.769,-.441,.16],
+      [.321,s<0?-1.037:-1.327,-.473,.104]].map(([u,h,z,w])=>{
+        const v=x+s*u+h*.209;
+        return [[v-w,y+h,z,fold],[v,y+h+.05,z-.072,silk],[v+w,y+h-.068,z,edge]];
+      }));
+  }
 }
 
 export function cellCage(p,light) {
@@ -55,24 +78,35 @@ export function cellCage(p,light) {
   a.course(0,0,1.46,1.831,.14,[[-.13,.07,soot],[.26,.072,p.stone],
     [.346,.03,brass],[.491,0,iron],[.557,-.066,p.stone]]);
   for(const s of sides) {
-    bars(a,-1.252,1.252,s*1.591,.464,2.953,.332);
+    bars(a,-1.252,1.252,s*1.591,.464,2.953,.301,.634);
     for(let i=-4;i<=4;i++)a.drum(s*1.238,i*.333,[[.557,.068,steel],[2.944,.073,iron]],5);
     for(const z of [-1.58,1.58]) {
       a.course(s*1.247,z,.123,.129,.073,[[.374,.074,brass],[.776,.028,steel],
         [2.679,.007,iron],[2.816,.071,brass],[3.027,.073,iron]]);
     }
   }
-  for(const z of [-1.571,1.571])a.block(brass,0,2.908,z,2.838,.154,.332);
-  for(let i=-4;i<=4;i++)a.block(steel,i*.321,2.977,0,.149,.113,3.206);
-  a.tube(brass,[[-1.376,3.092,0,.07],[0,3.398,0,.107],[1.376,3.092,0,.07]]);
-  a.tube(iron,Array.from({length:11},(_,i)=>[.237*Math.cos(i*TAU/10),3.59+.277*Math.sin(i*TAU/10),0,.069]));
+  for(const z of [-1.571,0,1.571]) {
+    vault(a,0,z,2.895,1.252,.633,.164,.142,iron,brass,9);
+  }
+  for(let i=1;i<=9;i++) {
+    const t=Math.PI*i/10;
+    a.block(i===5?brass:steel,1.317*Math.cos(t),2.92+.627*Math.sin(t),0,.133,.109,3.276);
+  }
+  a.drum(0,0,[[3.523,.162,steel],[3.757,.266,brass],[3.793,.245,iron]],8);
+  a.tube(iron,Array.from({length:11},(_,i)=>[.279*Math.cos(i*TAU/10),4.031+.305*Math.sin(i*TAU/10),0,.069]));
   chain(a,-1.197,2.88,1.871,2.393,.774);
   a.block(oak,0,1.527,1.73,.591,.627,.169);
   a.block(gold,0,1.568,1.824,.532,.537,.067);
   a.block(soot,0,1.674,1.866,.118,.259,.037);
-  for(let i=0;i<5;i++)a.block(i%2?oak:brass,Math.sin(i*3)*.593,.553,.644*Math.cos(i),.191,.067,.859,i*.617);
+  for(let i=0;i<7;i++) {
+    a.block(i%2?oak:brass,Math.sin(i*3)*.593,.553,.644*Math.cos(i),.191,.067,.859,i*.617);
+  }
+  for(const s of sides)for(const z of [-1.584,1.584]) {
+    a.drum(s*1.271,z,[[2.804,.172,brass],[3.079,.211,iron],[3.137,.171,gold],[3.374,.029,brass]],6);
+  }
+  chain(a,-1.246,3.378,.156,1.134,.624);
   sconce(a,1.187,1.83,2.692,p,light,1.104);
-  return {mesh:a.finish('hanging-cage'),height:3.88};
+  return {mesh:a.finish('hanging-cage'),height:4.4};
 }
 
 function ribs(a,width,depth,height,p,rand) {
@@ -113,9 +147,17 @@ export function partition(b,width,depth,p,light,outer) {
         a.block(steel,x,.116,sign*d*.56,.088,.067,d*.92);
       }
     }
-    bars(a,-width*.5,width*.5,0,.29,h,.326);
-    a.block(iron,0,h-.072,0,width,.169,.322);
-    a.block(steel,0,h+.071,0,width,.046,.315);
+    for(let j=0;j<n;j++) {
+      const pitch=(width-.476)/n, x=(width-.476)*((j+.5)/n-.5);
+      const half=pitch/2-.211;
+      const rise=Math.min(1.19,half*.59);
+      bars(a,x-half,x+half,0,.29,h,.326,rise);
+      vault(a,x,0,h-.074,half,rise,.273,.248,p.dark,p.stone,9);
+      if(outer&&p.room==='cells'&&b.z>60&&j===Math.floor(n/2)) {
+        const spacing=half*2/Math.ceil(half*2/.326);
+        greenTie(a,x+1.5*spacing,h+rise-.304);
+      }
+    }
   } else {
     ribs(a,width,depth,h,p,rand);
     if(!outer)roof(a,width,depth,h,p,light);
@@ -145,24 +187,15 @@ export function partition(b,width,depth,p,light,outer) {
         a.banner(facing(x,.34),2.579,.923,1.636,{cloth:0x713447});
       }
     } else if(outer) {
-      a.block(soot,x,.725,d+.101,pitch*.655,2.565,.132);
-      bars(a,x-pitch*.333,x+pitch*.333,d+.22,.727,3.322,.301);
-      a.block(p.dark,x,3.379,d+.15,pitch*.743,.247,.427);
+      a.block(soot,x,.725,d+.101,pitch*.655,2.356,.132);
+      bars(a,x-pitch*.333,x+pitch*.333,d+.22,.727,2.58,.301,.892);
+      vault(a,x,d+.181,2.54,pitch*.333,.89,.322,.194,p.dark,p.stone);
     } else if(p.ghost) {
       a.window(facing(x,d+.078),.758,.437,1.433);
       a.crest(facing(x,d+.148),h-.482,.231,.039);
     }
   }
-  return {mesh:a.finish(barred?'cell-bars':'prison-wall'),height:h+.53};
-}
-
-function arch(a,r,z,base,p) {
-  const section=t=>[[-.36,0,p.dark],[.36,0,granite],[.36,.434,p.stone],[-.36,.434,steel]].map(([dz,k,c])=>
-    [(r+k)*Math.cos(t),base+(r*.786+k)*Math.sin(t),z+dz,c]);
-  for(let i=0;i<17;i++) {
-    const t=i*Math.PI/17;
-    a.patch(p.stone,[section(t+.003),section(t+Math.PI/17-.003)],{closed:true,caps:true,flat:true});
-  }
+  return {mesh:a.finish(barred?'cell-bars':'prison-wall'),height:h+(barred?1.54:.53)};
 }
 
 export function portcullis(b,p,light) {
@@ -173,11 +206,11 @@ export function portcullis(b,p,light) {
     pier(a,x,0,h+.41,p,.494);
     sconce(a,x,.774,h-.185,p,light,1.18);
   }
-  a.block(p.stone,0,h-.243,0,b.w,.397,.922);
-  a.block(brass,0,h+.069,0,b.w,.099,.988);
+  vault(a,0,0,h-.378,w-.733,1.459,.465,.47,p.dark,p.stone,15);
+  a.crest(facing(0,.642),h+1.227,.476,.063);
   const mesh=a.finish('gate-jamb');
   const grill=new Stonework();
-  bars(grill,-w+.471,w-.471,0,-.26,h-.128,.342);
+  bars(grill,-w+.691,w-.691,0,-.26,h-.314,.342,1.458);
   chain(grill,-w+.476,2.83,.397,b.w-.952,.917);
   grill.block(iron,0,1.376,.359,1.104,1.061,.228);
   grill.block(brass,0,1.419,.461,.941,.937,.089);
@@ -185,7 +218,7 @@ export function portcullis(b,p,light) {
   grill.tube(soot,[[0,2.08,.507,.169],[0,2.08,.548,.162]]);
   const lock=grill.finish('locked-portcullis');
   mesh.add(lock);
-  return {mesh,lock,height:h+.41};
+  return {mesh,lock,height:h+1.723};
 }
 
 export function altar(b,p,light) {
@@ -216,7 +249,7 @@ export function threshold(p,light) {
     pier(a,x,-1.12,3.69,p,.394);
     sconce(a,x,-.53,3.68,p,light,1.04);
   }
-  arch(a,1.983,-1.076,3.41,p);
+  vault(a,0,-1.076,3.41,1.983,1.558,.434,.36,p.dark,p.stone,17);
   a.block(iron,0,4.716,-.721,.854,.716,.243);
   a.crest(facing(0,-.55),5.123,.47,.013);
   const mesh=a.finish('escape-arch');

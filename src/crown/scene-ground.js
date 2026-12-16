@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surface, glaze, avenue, wetStone } from './scene-env-paint.js';
 import { riverbanks } from './scene-water.js';
 import { Masonry } from '../briarford-stone.js';
 import { TAU, shade } from '../captains/sculpt.js';
@@ -23,7 +24,7 @@ export const seasons = {
 // A chapter has its own weather and landmarks within the act palette.
 // Ford depths are cosmetic: the flooded shallows are open to every unit.
 const chapters={
-  1: {ford:[16,5]},
+  1: {ford:[16,6.46]},
   2: {rain:false,fire:false,turf:'#4e686e',sun:0xa8bfd5,sky:0xcce6ff,ford:[28,11]},
   3: {rain:false,fire:false,turf:'#756953',sun:0xffc185,sky:0xc6d5ea,ford:[23,14]},
   4: {rain:false,fire:false,turf:'#476466',sun:0xffe6c6,sky:0xaddafe,ford:[25,14],standard:'wheel'},
@@ -105,15 +106,19 @@ function plaza(ctx, x, z, r) {
   ctx.restore();
 }
 
-function landscape(g,p,rand) {
+function landscape(g,p,rand,paint) {
   // Paint lanes at world scale once per mission. Fine scuffs and seams
   // mipmap with the paving, without coplanar meshes or texture requests.
   const canvas = document.createElement('canvas');
-  const scale = 26;
+  const scale = paint.moss||paint.road ? 34:26;
   canvas.width=80*scale;
   canvas.height=64*scale;
   const ctx = canvas.getContext('2d',{alpha:false});
   ctx.scale(scale,scale);
+  const moss=surface(ctx,paint.moss,12.8,17);
+  const cobble=surface(ctx,paint.road,13.5,-4);
+  const city=surface(ctx,paint.road,11.5,10);
+  const strokes=randomPaint(g.mission.id*28511);
   const wash = (x,z,r,c) => {
     const gradient = ctx.createRadialGradient(x,z,0,x,z,r);
     gradient.addColorStop(0,c);
@@ -123,6 +128,7 @@ function landscape(g,p,rand) {
   };
   ctx.fillStyle=p.turf;
   ctx.fillRect(0,0,80,64);
+  if(moss)glaze(ctx,moss,.91);
   for(let i=0;i<420;i++) {
     wash(rand()*80,rand()*64,.7+rand()*5.5,rand()<.5?'#221b387a':'#c2ab6638');
   }
@@ -134,6 +140,10 @@ function landscape(g,p,rand) {
     return Math.sin(z*.247+i*.61)*Math.sin(z*.11+i)*(hold||siege?1.2:2.54)*approach;
   };
   const road = (x,i) => {
+    if(cobble) {
+      avenue(ctx,cobble,x,z=>bend(z,i),strokes);
+      return;
+    }
     ctx.beginPath();
     for(let z=-1;z<=65;z+=.4)ctx.lineTo(x+bend(z,i),z);
     for(const [w,c] of [[6.6,'#30212716'],[6,'#321a2133'],[5.38,p.road+'44'],[4.82,p.road+'94'],[3.95,p.road+'a2']]) {
@@ -169,19 +179,23 @@ function landscape(g,p,rand) {
   }
   const square = (x,z,w,d) => {
     ctx.fillStyle=p.paving;ctx.fillRect(x,z,w,d);
-    paving(ctx,rand,x,z,w,d,.53);
+    if(city)glaze(ctx,city,.88,x,z,w,d);
+    else paving(ctx,rand,x,z,w,d,.53);
   };
   if (hold||siege) {
     square(0,hold?wall:0,80,hold?64-wall:wall);
     for (const lane of g.lanes) {
       const z=hold?wall-5:wall+5;
-      wash(lane,z,6,p.road+'fc');
+      wash(lane,z,6,p.road+(cobble?'68':'fc'));
+      ctx.save();
+      if(cobble)ctx.globalAlpha=.66;
       plaza(ctx,lane,z,3.05);
       ctx.fillStyle='#b6996e38';ctx.fillRect(lane-2.3,hold?wall:0,4.6,hold?64-wall:wall);
       for(const x of [lane-2.26,lane+2.16]) {
         ctx.fillStyle='#26182e70';ctx.fillRect(x-.15,hold?wall:0,.38,hold?64-wall:wall);
         ctx.fillStyle='#efc07387';ctx.fillRect(x,hold?wall:0,.095,hold?64-wall:wall);
       }
+      ctx.restore();
     }
     plaza(ctx,g.lanes[1],hold?wall+5.6:wall-5.6,4.1);
   } else {
@@ -211,14 +225,31 @@ function landscape(g,p,rand) {
       }
     }
   }
-  for (let i=0;i<25000;i++) {
+  if(city) {
+    for(let i=0;i<175;i++) {
+      wash(strokes()*80,strokes()*64,1+strokes()*5,i%3?'#0b2b354d':'#db9a492d');
+    }
+  }
+  for (let i=0;i<(city?4200:25000);i++) {
     const x=rand()*80, z=rand()*64;
     ctx.fillStyle=rand()>.51?'#2219282c':'#f0d58020';
     ctx.fillRect(x,z,.04+rand()**3*.42,.035+rand()**3*.2);
   }
-  for (const bush of g.brush) wash(bush.x,bush.z,bush.r*1.39,'#142b26de');
+  for (const bush of g.brush) {
+    wash(bush.x,bush.z,bush.r*1.38,'#0c3532ed');
+    for(let j=0;j<31;j++) {
+      const t=j*TAU/31,r=bush.r*(.68+.266*strokes());
+      wash(bush.x+r*Math.sin(t),bush.z+r*Math.cos(t),.65+strokes(),j%3?'#092722ab':'#7bb94240');
+    }
+  }
   for (const s of g.structures) {
-    if (s.kind==='wall') {ctx.fillStyle='#262033a3';ctx.fillRect(s.x-s.w/2,s.z-1.18,s.w,2.36);}
+    if (s.kind==='wall') {
+      for(let j=0;j<8;j++) {
+        const pad=.26*j;
+        ctx.fillStyle='#13152921';
+        ctx.fillRect(s.x-s.w/2-.09,s.z-1.18-pad,s.w+.18,2.36+pad*2);
+      }
+    }
     else {
       wash(s.x,s.z,Math.max(s.w,s.d)*1.1,'#171421d9');
       if(s.kind==='house' || s.kind==='tower') {
@@ -252,7 +283,10 @@ function landscape(g,p,rand) {
     }
   }
   if(p.rain) {
-    for (let j=0;j<212;j++) {
+    for(let i=0;i<136;i++) {
+      wetStone(ctx,strokes,80*strokes(),64*strokes(),.5+1.64*strokes(),.27+1.19*strokes(),'#90b9cc');
+    }
+    for (let j=0;j<72;j++) {
       const x=rand()*80,z=rand()*64;
       for(let i=0;i<19;i++) {
         ctx.fillStyle = i%3?'#8fbcda22':'#28193550';
@@ -264,14 +298,12 @@ function landscape(g,p,rand) {
       const offsets=s.kind==='gate'?[-2.72,2.72]:[0];
       for(const dx of offsets) {
         const x=s.x+dx,z=s.z+1;
-        ctx.globalCompositeOperation='screen';
         wash(x,z,3.81,'#f96a2656');
         for(let j=0;j<126;j++) {
           const f=rand();
           ctx.fillStyle = 'rgba(255,148,53,'+(.192*(1-f))+')';
           ctx.fillRect(x+rand()*(.73+f)-.53-f*.94,z+f*6.5,rand()*.66,.042+rand()*.076);
         }
-        ctx.globalCompositeOperation='source-over';
       }
     }
   }
@@ -290,18 +322,55 @@ function landscape(g,p,rand) {
 // Group foliage by patch. The low core leaves actors readable inside
 // concealment and its raised outer leaves mark the reveal boundary.
 export function reeds(a,rand,x,z,r,leaf) {
-  const count=Math.ceil(10*r*r+18*r);
+  const count=Math.ceil(12*r*r+19*r),rim=Math.ceil(25*r);
   for(let i=0;i<count;i++) {
-    const theta=rand()*TAU;
-    const f=i<24*r ? .76+rand()*.21:Math.sqrt(rand())*.85;
+    const theta=TAU*(i+rand()*.72)/rim;
+    const f=i<rim ? .791+rand()*.136:Math.sqrt(rand())*.862;
     const u=x+Math.sin(theta)*f*r, v=z+Math.cos(theta)*f*r;
-    const h=(.33+.56*rand())*(.62+f*.46);
-    const c=shade(leaf,.48+rand()*.74);
+    const tuft=.986+.18*Math.cos(theta*7+u)+.11*Math.sin(theta*3);
+    const h=(.53+.61*rand())*(.372+f*.679)*tuft;
+    const c=shade(rand()<.32?0x509775:leaf,.674+rand()*.626);
     for(let j=0;j<4;j++) {
-      const s=j*2.27+theta, w=.056+rand()*.09;
+      const s=j*2.27+theta, w=.063+rand()*.102;
       const dx=Math.cos(s)*w,dz=Math.sin(s)*w;
-      const top=[u+dz*2,h*(1-.12*j),v-dx*2,shade(c,1.58)];
-      a.triangle(c,[u-dx,0,v-dz,shade(c,.16)],[u+dx,0,v+dz,shade(c,.16)],top);
+      const rise=h*(1-.129*j);
+      const tip=[u+dz*2.736-.077,rise,v-dx*2.736,shade(c,1.52)];
+      const left=[u-dx*.526,0,v-dz*.526,shade(c,.119)];
+      const right=[u+dx*.526,0,v+dz*.526,shade(c,.161)];
+      if(j>1)a.triangle(c,left,right,tip);
+      else {
+        const l=[u+dz-dx,rise*.674,v-dx-dz,c];
+        const t=[u+dz+dx,rise*.706,v-dx+dz,shade(c,.637)];
+        a.patch(c,[[left,right],[l,t]]);
+        a.triangle(c,l,t,tip);
+      }
+    }
+    if(i<rim&&rand()<.184) {
+      const color=rand()<.6?0xe3b166:0xa4c2ab;
+      a.triangle(c,[u-.034,0,v],[u+.041,0,v],[u-.086,h*1.19,v]);
+      a.triangle(color,[u-.14,h*.957,v],[u+.006,h*1.043,v],[u-.146,h*1.31,v]);
+    }
+  }
+}
+
+// Keep bank stones ankle-high. The flooded edge and the whole of the
+// river remain open to commands, including away from the three bridges.
+function shallows(a,g,p,rand) {
+  const [level,width]=p.ford;
+  for(let j=0;j<60;j++) {
+    const bank=j%2?1:-1;
+    const x=rand()*80, z=level+bank*(width*.5+.46*Math.sin(x*.536)+rand()*.537);
+    if(g.lanes.some(lane=>Math.abs(lane-x)<3.51))continue;
+    for(let i=0;i<3;i++) {
+      const u=x+(rand()-.5)*1.41, v=z+(rand()-.5)*.435;
+      const s=.122+rand()**2*.299;
+      a.rock(rand,u,-.113,v,1.24*s,1.086*s,.973*s,0x596062,rand()>.67?0x739555:0);
+      if(s<.2)continue;
+      for(let k=-2;k<=2;k++) {
+        const c=shade(p.leaf,.713+rand()*.549);
+        a.triangle(c,[u+k*.08,0,v+s*bank],[u+k*.08+.064,.029,v+s*bank],
+          [u+k*.231,.288+rand()*.371,v+bank*s*1.26,shade(c,1.28)]);
+      }
     }
   }
 }
@@ -339,9 +408,9 @@ function borders(g,p,rand) {
   return a.mesh('crown-riverbank');
 }
 
-export function paintLand(world,g,p) {
+export function paintLand(world,g,p,paint={}) {
   const rand=randomPaint(g.mission.id*34797);
-  world.add(landscape(g,p,rand), borders(g,p,rand));
+  world.add(landscape(g,p,randomPaint(g.mission.id*2156),paint), borders(g,p,rand));
   const plants = new Masonry();
   for(const {x,z,r} of g.brush) reeds(plants,rand,x,z,r,p.leaf);
   // Scattered to the sides of the worn avenues.
@@ -358,6 +427,7 @@ export function paintLand(world,g,p) {
         [x+j*.14,.13+rand()*.26,z+rand()*.19,flower&&j===0?0xffbc5e:c]);
     }
   }
+  if(p.ford)shallows(plants,g,p,rand);
   world.add(plants.mesh('crown-thicket',false,'foliage'));
   return riverbanks(world,g,p);
 }

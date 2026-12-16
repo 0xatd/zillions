@@ -59,9 +59,26 @@ try {
     const frame = (dt=0) => p.evaluate(dt=>window.frame(dt),dt);
     const activate = selector => touch ? p.tap(selector) : p.click(selector);
     const press = key => p.keyboard.press(key);
+    // The full sprite sheet is deliberately larger than its clipping box.
+    // Confirm the loaded image covers each visible tile after responsive sizing.
+    const checkTiles = async (selector,count) => {
+      const cells=await p.locator(selector+' .rc-tile img').evaluateAll(async images=>{
+        await Promise.all(images.map(img=>img.decode()));
+        return images.filter(img=>{
+          const r=img.getBoundingClientRect(), tile=img.parentElement.getBoundingClientRect();
+          return tile.width && tile.height && r.left<=tile.left && r.top<=tile.top
+            && r.right>=tile.right && r.bottom>=tile.bottom;
+        }).length;
+      });
+      assert.equal(cells,count,selector+' painted tiles');
+    };
     assert.equal((await frame(5)).time,0,'intro should stop the clock');
+    await checkTiles('.rc-hero',1);
+    await checkTiles('.rc-powers',5);
     await activate('.rc-shop');
     assert.ok(await p.isDisabled('[data-trade]'),'cannot overspend');
+    await checkTiles('.rc-goods',11);
+    await checkTiles('.rc-product',1);
     await activate('[data-close]');
     assert.ok((await frame(1)).paused,'closing shop should not start the battle');
     if (touch) await activate('[data-ability="0"]');
@@ -113,6 +130,13 @@ try {
       assert.equal((await frame()).last.target,unit.id,'attack command locks a visible foe');
       await press('v');
       assert.equal((await frame()).last.type,'dodge');
+      assert.equal(await p.innerText('[data-ability="4"] b'),'6');
+      await activate('.rc-map');
+      await frame();
+      const [x,z]=await p.evaluate(()=>window.look);
+      assert.ok(Math.abs(x-40)<1 && Math.abs(z-32)<1,'map center remains aligned with the world');
+      await activate('.rc-return');
+      await frame();
     }
     await p.evaluate(()=>{window.game.hero.gold=2000;});
     if (touch) await activate('.rc-shop'); else await press('b');
@@ -157,6 +181,7 @@ try {
     await p.waitForSelector('.rc-ally');
     assert.equal(await p.locator('.rc-keep').count(),0);
     assert.match(await p.innerText('.rc-ally'),/Vesper/);
+    await checkTiles('.rc-ally',1);
     assert.match(await p.innerText('.rc-time'),/Room 2\/5\s*2 lives/);
     assert.equal(await p.locator('.rc-empowered').count(),2);
     if (touch) await activate('.rc-ally');

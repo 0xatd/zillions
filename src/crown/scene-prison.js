@@ -165,9 +165,9 @@ function escapePortal(world,door) {
   return (door,time)=>{mesh.visible=door.open;clock.value=time;};
 }
 
-export function prison(world,g,p,lights) {
+export function prison(world,g,p,lights,paint={}) {
   const buildings=pieces(world,g,p,lights);
-  world.add(prisonFloor(g,p,lights));
+  world.add(prisonFloor(g,p,lights,paint));
   const items=new Map(), fog=mist(world,g), portal=escapePortal(world,g.exit);
   function update(state,dt,time,reduced) {
     fog(time);

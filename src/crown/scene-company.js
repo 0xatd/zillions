@@ -1,12 +1,12 @@
+import { poseTime, windup } from './scene-timing.js';
 import * as THREE from 'three';
 import { rival } from './scene-opponents.js';
 import { bronzeBell } from './scene-landmarks.js';
-import { companyUnit } from '../briarford-company.js';
-import { captains } from '../captains/roster.js';
+import { infantry } from './scene-actors-line.js';
+import { protagonist } from './scene-actors-heroes.js';
 import { Stonework, ash, iron, brass, gold, oak, sun, stone, cut } from '../briarford-heraldry.js';
-import { sides, TAU, shade } from '../captains/sculpt.js';
+import { sides, TAU } from '../captains/sculpt.js';
 
-const size = {raider:1,guard:1.12,archer:1.075,scout:.93,brute:1.46,mage:1.2};
 const spellNames = {
   sniper:['thornrain','windstep','briarward','hawkeye'],
   turtle:['bastion','laststand','iron_circle','earthfall'],
@@ -90,53 +90,10 @@ function wagon(mission) {
   return {node,turn(d){for(const wheel of wheels)wheel.rotation.x=d/.412;},height:height||1.74};
 }
 
-function raidingHelm(kind) {
-  const a = new Stonework();
-  const dark=0x411e33;
-  const red=0xac2835;
-  const ember=shade(0xff6934,2.24);
-  const brute = kind==='brute';
-  const seer = kind==='mage';
-  const metal = 0x532532;
-  a.drum(0,0,[[1.51,.33,iron],[1.58,.35,brass],[1.69,.331,red],[1.81,.239,dark]]);
-  for(const s of sides) {
-    if(brute) {
-      a.drum(.388*s,0,[[.969,.229,metal],[1.224,.345,iron],[1.314,.353,brass],[1.42,.226,red],[1.548,.086,iron]]);
-      a.tube(gold,[[s*.181,1.639,0,.144],[s*.555,1.87,0,.165,.147,sun],
-        [s*.632,2.203,-.126,.103,.123,gold],[s*.581,2.484,-.27,.003]],6,{flat:true});
-      a.tube(ember,[[.064*s,1.391,.36,.041],[.228*s,1.468,.318,.039]],5);
-    } else if(!seer) {
-      a.tube(0xd68451,[[s*.181,1.636,.004,.13],[s*.477,1.798,.062,.108],[s*.518,2.139,.056,.004,.015,gold]],5);
-    }
-  }
-  if (seer) {
-    a.drum(0,0,[[1.651,.457,metal],[1.72,.477,red],[1.802,.29,iron],[2.129,.166,brass],[2.396,.02,ember]]);
-    a.drum(0,-.412,[[1.268,.118,brass],[1.959,.097,red],[2.28,.16,ember],[2.434,.009,ember]]);
-  }
-  return a.finish('cinder-mask');
-}
-
-function sentinel(unit) {
-  const foe=unit.side===1;
-  const ranged=unit.kind==='archer'||unit.kind==='mage'||unit.kind==='scout';
-  const actor=companyUnit(ranged?'ranger':'soldier',foe);
-  if(foe)actor.node.add(raidingHelm(unit.kind));
-  const factor=size[unit.kind]||1;
-  actor.node.scale.multiplyScalar(factor);
-  return { ...actor, height:(foe?1.56:1.31)*factor };
-}
-
-function protagonist(unit) {
-  const actor=(captains[unit.key] || captains.sniper)(false);
-  const companion=unit.kind==='companion';
-  actor.node.scale.multiplyScalar(companion?1.022:1.055);
-  return { ...actor,height:companion?2.788:2.65 };
-}
-
 function makeActor(u,mission) {
   const leader=u.kind==='champion'||u.kind==='boss';
   const actor=leader ? rival(u,mission) :
-    u.kind==='hero'||u.kind==='companion' ? protagonist(u) : u.kind==='wagon' ? wagon(mission) : sentinel(u);
+    u.kind==='hero'||u.kind==='companion' ? protagonist(u,mission) : u.kind==='wagon' ? wagon(mission) : infantry(u);
   actor.surface=actor.node.children.find(m=>m.material?.name==='captain_cloth');
   actor.scale=actor.node.scale.clone();
   // Test the animated silhouette against masonry *before* drawing any
@@ -163,7 +120,8 @@ const offFace = (from,to) => Math.atan2(Math.sin(to-from), Math.cos(to-from));
 function stepActor(a,u,g,dt,reduced) {
   const motion=u.moving ? 1:0;
   const distance=Math.hypot(a.node.position.x-u.x,a.node.position.z-u.z);
-  const t=g.time;
+  // Keep short releases fluid between the simulation's fixed ticks.
+  const t=poseTime(g);
   if(u.hp<a.hp)a.hit=t;
   a.hp=u.hp;
   a.x=u.x;
@@ -174,22 +132,20 @@ function stepActor(a,u,g,dt,reduced) {
   a.walk+=(motion-a.walk)*(1-Math.exp(-dt*16));
   const hit=saturate(1-(t-a.hit)/.24);
   const time=t-u.attack;
-  const swing=saturate(1-time/.321);
+  const release=windup(u.kind);
+  const swing=saturate(1-(time-release)/.334);
   if(a.surface?.material)a.surface.material.emissive.setRGB(.47*hit,.144*hit,.064*hit);
   if(a.pose) {
     if(u.respawn>0) a.down=Math.min(1,a.down+dt*1.5);
     else a.down=0;
-    a.pose({time:t,move:a.walk,phase:a.stride/a.strideLength,
+    const tell=u.side && g.zones?.find(z=>z.id===u.id && z.side===1);
+    const cast=tell ? saturate((tell.until-t)/(u.kind==='boss'?1.65:1.3)) : saturate(1-(t-a.cast)/.623);
+    a.pose({time:t,offset:(u.id*7.279)%31,move:a.walk,phase:a.stride/a.strideLength,
       hit,down:a.down,fromLastPose:true,reduced,
-      charge: time < .085 ? saturate(time/.065) : 0, recovery: time>.065 ? swing:0,
-      cast:saturate(1-(t-a.cast)/.623),skill:a.skill,shroud:u.hidden?1:0,triumph:g.outcome===(u.side===1?'lost':'won')?1:0});
+      charge:time<release?saturate(time/release):0, recovery:time>=release?swing:0,
+      cast,skill:a.skill,shroud:u.hidden?1:0,triumph:g.outcome===(u.side===1?'lost':'won')?1:0});
   } else if (a.turn) {
     a.turn(a.stride);
-  } else {
-    const stride=Math.sin(5.42*a.stride+u.id)*a.walk;
-    a.node.position.y=reduced?0:Math.abs(stride)*.061;
-    a.node.rotation.x=reduced?0:.067*a.walk-.22*hit+.167*swing;
-    a.animate(t,.623*stride,Math.sin(swing*Math.PI),reduced);
   }
 }
 
@@ -241,12 +197,12 @@ export function company(world) {
     }
   }
   function cue(event,g) {
-    if(event.type!=='cast'&&event.type!=='ally')return;
+    if(event.type!=='cast'&&event.type!=='ally'&&event.type!=='dodge')return;
     const ally=event.type==='ally';
     const actor=living.get(ally?event.source:g.hero.id);
     if(!actor)return;
     actor.cast=event.t;
-    actor.skill=ally ? {turtle:'laststand',danny:'nightthorn',vesper:'wellspring'}[g.companion.key]
+    actor.skill=event.type==='dodge' ? 'windstep' : ally ? {turtle:'laststand',danny:'nightthorn',vesper:'wellspring'}[g.companion.key]
       : spellNames[g.hero.key]?.[event.slot]||'';
   }
   return { living, update, cue };

@@ -1,3 +1,4 @@
+import { tenement } from './scene-env-houses.js';
 import { pennant } from '../briarford-pennant.js';
 import { shade, sides, TAU } from '../captains/sculpt.js';
 import { Stonework, facing, house, granite, stone, cut, iron, oak, brass, gold, sun } from '../briarford-heraldry.js';
@@ -6,59 +7,12 @@ import { randomPaint } from './scene-ground.js';
 const amber=shade(0xffbc59,2.2);
 const dark=0x3b3647;
 
-// Houses are impassable footprints from the mission, never decorations
-// on a troop route. Each tenement has a lit dormer and a steep slate roof.
-function tenement(b,light,burning) {
-  const a=new Stonework(), w=b.w/2, d=b.d/2;
-  const roof=house(b.side===1), east=b.x<40?1:-1;
-  const slate=shade(roof.roof,.69+.13*(b.id%5));
-  a.course(0,0,w-.16,d-.13,.08,[[-.11,.12,granite],[.54,.081,stone],[.69,0,oak],
-    [1.84,0,cut],[1.97,.093,oak],[3,.093,stone],[3.136,.11,brass]]);
-  a.block(dark,0,.161,d-.076,.728,1.736,.131);
-  for(let i=0;i<3;i++) a.block(stone,0,.065*i,d+.21-.071*i,1.13-i*.09,.077,.45-i*.071);
-  for (const s of sides) {
-    for(const x of [.612,w-.104])a.block(oak,s*x,.48,d-.123,.139,2.56,.179);
-    for(const x of [.197,.572])a.window(facing(s*x*w,d),2.16,.4,.611);
-    a.window(facing(s*(w-.16),d-.124),.9,.31,.734);
-    a.block(oak,0,3.072,s*(d+.018),w*2+.317,.183,.26);
-  }
-  for(let i=0;i<7;i++) {
-    const h=3.184+i*.228;
-    const r=(7-i)/7;
-    a.course(0,0,w*(.43+.57*r),d*r,.05,[[h,.186,roof.slate],[h+.057,.168,slate],
-      [h+.26,.019,shade(slate,.78+.12*i),-.055]]);
-  }
-  a.block(brass,0,4.793,0,w*1.07,.137,.188);
-  // Projected bays alternate with stair towers, breaking the roofline
-  // from the high camera while keeping to each blocked building lot.
-  for(const side of sides) {
-    const x=w*.474*side;
-    a.block(cut,x,3.02,d*.764,.63,.86,.526);
-    a.window(facing(x,d*.764+.264),3.25,.382,.61);
-    a.course(x,d*.764,.395,.398,.031,[[3.813,0,oak],[3.89,.01,gold],[4.25,-.365,slate,0]]);
-  }
-  const x=east*(w-.469);
-  a.drum(x,-.838,[[1.82,.473,oak],[3.56,.498,stone],[3.8,.623,brass],
-    [4.036,.629,granite],[4.121,.664,cut],[4.218,.731,roof.slate],[4.42,.644,slate],
-    [4.75,.4,roof.slate],[4.856,.442,slate],[5.52,.055,roof.roof],[5.827,.013,gold]]);
-  for(const t of [-.783,0,.783])a.window(facing(x,-.838,t,.494),2.97,.314,.572);
-  const chimney=-.742*east;
-  a.block(granite,chimney,3.836,-.312,.386,1.474,.4);
-  a.block(cut,chimney,5.183,-.312,.49,.18,.512);
-  const scorched=burning && (b.z>45 || b.x<40);
-  light(chimney,-.312,5.42,scorched?1.782:.326,scorched);
-  if(burning) {
-    light(.764*east,.686,4.12,b.z<50?1.359:.812,scorched);
-    if(b.x>40 && b.z>45)light(.139*east,-.079,4.861,1.266);
-  }
-  return a.finish('tenement');
-}
-
-export function bronzeBell(a,y,size) {
+export function bronzeBell(a,y,size,z=0) {
   const profile=[[0,.54,iron],[.058,.63,brass],[.117,.619,gold],[.159,.534,brass],
-    [.41,.434,brass],[.764,.361,gold],[.86,.25,brass],[.92,.076,gold],[1.13,.05,iron]];
-  a.drum(0,0,profile.map(([h,r,c])=>[y+h*size,r*size,c]),12);
-  a.drum(0,0,[[y-.176*size,.071*size,iron],[y-.096*size,.096*size,brass],[y,.043*size,gold]]);
+    [.319,.467,brass],[.342,.474,gold],[.369,.462,brass],[.673,.387,brass],
+    [.692,.394,gold],[.724,.372,brass],[.764,.361,gold],[.86,.25,brass],[.92,.076,gold],[1.13,.05,iron]];
+  a.drum(0,z,profile.map(([h,r,c])=>[y+h*size,r*size,c]),12);
+  a.drum(0,z,[[y-.176*size,.071*size,iron],[y-.096*size,.096*size,brass],[y,.043*size,gold]]);
 }
 
 // The old city's bells recur on the standards, ruined arcades and the
