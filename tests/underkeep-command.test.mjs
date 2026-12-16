@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { KEYBIND_VERSION, setKeybindBackend } from '../src/keybinds.js';
+import { HEROES, ITEMS, quote } from '../src/underkeep/heroes.js';
+import { createMatch, order } from '../src/underkeep/sim.js';
+import { controls, helpKeys, keyForSlot, pickTarget, preview, skill } from '../src/underkeep/command-input.js';
+import { icon, face } from '../src/underkeep/command-art.js';
+import { suggest } from '../src/underkeep/command-panels.js';
+import { guidance } from '../src/underkeep/command-guidance.js';
+
+const game=key=>createMatch({seed:12,keys:[key],bots:[false,false,false,false]});
+
+test('every targeted skill and dodge previews the actual cast point without touching the snapshot',()=>{
+  for (const key of Object.keys(HEROES)) {
+    for (const n of [0,1,2,3,4]) {
+      for (const treasure of [false,true]) {
+        const g=game(key), h=g.heroes[0], spell=skill(h,n);
+        if (spell.aim==='self') continue;
+        h.level=4;
+        h.treasure=treasure;
+        const cursor={x:53,z:34};
+        const before=JSON.stringify(g);
+        const aim=preview(g,h,n,cursor);
+        assert.equal(JSON.stringify(g),before);
+        assert.equal(aim.valid,true,key+' '+spell.name);
+        assert.equal(aim.line,!!spell.line);
+        const type=n===4?'dodge':'cast';
+        assert.ok(order(g,0,{type,slot:n,...cursor}));
+        const {tx,tz}=g.events.find(e=>e.type===type);
+        assert.equal(aim.x,tx);
+        assert.equal(aim.z,tz);
+      }
+    }
+  }
+});
+
+test('point spells indicate walls and cooldowns, mobility previews stop short of masonry',()=>{
+  const g=game('sniper'), h=g.heroes[0];
+  const wall={x:12,z:20};
+  assert.equal(preview(g,h,0,wall).valid,false);
+  assert.equal(order(g,0,{type:'cast',slot:0,...wall}),false);
+  const open={x:19,z:32};
+  h.cd[0]=1;
+  assert.equal(preview(g,h,0,open).valid,false);
+  h.level=4;
+  Object.assign(h,{x:12,z:24});
+  const leap=preview(g,h,1,wall);
+  assert.equal(leap.valid,true);
+  assert.ok(leap.z>wall.z && leap.z<h.z);
+  assert.ok(order(g,0,{type:'cast',slot:1,...wall}));
+  assert.equal(leap.z,h.z);
+});
+
+test('only visible opponents are targets in either seat, including a revealed treasure carrier',()=>{
+  const g=game('sniper');
+  const scene={project:(x,z)=>({x:x*30,y:z*30})};
+  const pick=(seat,u)=>pickTarget(g,seat,scene,u,u.x*30,u.z*30);
+  for (const seat of [0,1,2,3]) {
+    assert.equal(pick(seat,g.heroes[seat^1]),null);
+    const rival=g.heroes[seat^2];
+    rival.hidden=true;
+    assert.equal(pick(seat,rival),null);
+    rival.treasure=true;
+    assert.equal(pick(seat,rival),rival);
+    rival.hp=0;
+    assert.equal(pick(seat,rival),null);
+  }
+  assert.equal(pick(0,g.units[0]),g.units[0]);
+});
+
+test('each hero has a distinct face and four distinct spell emblems plus the shared dodge',()=>{
+  const keys=Object.keys(HEROES);
+  assert.equal(new Set(keys.map(face)).size,keys.length);
+  for (const key of keys) {
+    const icons=[0,1,2,3,4].map(n=>icon(key,n));
+    assert.equal(new Set(icons).size,5);
+    assert.equal(icons[4],icon('sniper',4));
+  }
+});
+
+test('help and pack labels yield to remapped controls',t=>{
+  t.after(()=>setKeybindBackend(null));
+  setKeybindBackend({load:()=>({v:KEYBIND_VERSION,binds:{ability1:'1',build:'f10'}})});
+  assert.equal(keyForSlot(0),'');
+  assert.equal(keyForSlot(1),'2');
+  assert.ok(helpKeys().some(([key,what])=>key==='F10' && /shop/.test(what)));
+  assert.ok(helpKeys().some(([key,what])=>key.startsWith('1 ') && /spell/.test(what)));
+});
+
+test('an affordable recipe takes precedence over duplicate shop suggestions',()=>{
+  const h=game('sniper').heroes[0];
+  h.gold=500;
+  const starter=suggest(h);
+  assert.ok(!starter.recipe && !starter.consumable);
+  h.items=[starter.key];
+  const upgrade=suggest(h);
+  assert.ok(ITEMS.includes(upgrade) && upgrade.recipe.includes(starter.key));
+  assert.deepEqual(quote(h,upgrade.key).consumes,[0]);
+});
+
+test('a first movement prompt disappears on an order and never comes back on an updated snapshot',()=>{
+  const g=game('sniper');
+  const lesson={firstElementChild:{},lastElementChild:{}};
+  const button={classList:{add(){},remove(){}}};
+  const guide=guidance(s=>s==='.rc-lesson'?lesson:button,0);
+  guide.update(g,false);
+  assert.equal(lesson.hidden,false);
+  guide.used('attack');
+  guide.update(structuredClone(g),false);
+  assert.equal(lesson.hidden,true);
+  g.time=4;
+  guide.update(g,false);
+  assert.equal(lesson.hidden,true);
+});
+
+test('Escape consumes an aim or panel before pausing and yields the keyboard while suspended',t=>{
+  t.after(()=>setKeybindBackend(null));
+  setKeybindBackend({load:()=>null});
+  let current=game('sniper'), panel='', paused=false;
+  const canvas={style:{},ownerDocument:{defaultView:new EventTarget()}};
+  const view=canvas.ownerDocument.defaultView;
+  const scene={ground:(x,z)=>({x,z})};
+  const sent=[];
+  const input=controls({canvas,map:{},scene,seat:0,
+    on(node,type,fn){if(node===view) view.addEventListener(type,fn);},
+    send(cmd){sent.push(cmd);},read:()=>paused?null:current,
+    tell(msg){throw Error(msg);},pause(){paused=true;input.reset();},
+    panel:()=>panel,toggle:name=>{panel=name;},
+  });
+  const press=key=>!view.dispatchEvent(Object.assign(new Event('keydown',{cancelable:true}),{key}));
+  assert.equal(press('q'),true);
+  assert.equal(input.arm.slot,0);
+  assert.equal(press('Escape'),true);
+  assert.equal(input.arm,null);
+  assert.equal(paused,false);
+  assert.equal(press('b'),true);
+  assert.equal(panel,'shop');
+  assert.equal(press('Escape'),true);
+  assert.equal(panel,'');
+  assert.equal(paused,false);
+  assert.equal(press('Escape'),true);
+  assert.equal(paused,true);
+  assert.equal(press('Escape'),false);
+  assert.equal(press('q'),false);
+  assert.deepEqual(sent,[]);
+  // A reconnect has replaced the Fen snapshot. Read the new hero's
+  // instant cast on keydown, never stale aim data or a previous target.
+  current=game('axe');
+  paused=false;
+  press('q');
+  assert.equal(sent.length,1);
+  assert.equal(sent[0].type,'cast');
+  assert.equal(sent[0].slot,0);
+  assert.equal(input.arm,null);
+});

@@ -23,6 +23,7 @@ export function helpKeys() {
     [label('stance_rally')+' / Shift+click', 'Signal your partner on the field or map'],
     [label('camera_center')+' / '+label('camera_ally'), 'Follow yourself / your partner'],
     ['Wheel / middle drag', 'Zoom / pan'],
+    [label('menu'), 'Cancel aim, close a panel or open the menu'],
     [label('character_sheet'), 'Scoreboard'],
   ];
 }
@@ -72,7 +73,7 @@ export function preview(g,h,slot,cursor) {
 
 export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,tell,pause}) {
   let arm=null, cursor=null, drag=null, nextMove=0, camera='self';
-  const held=new Set();
+  const held=new Set(), doc=canvas.ownerDocument, view=doc.defaultView;
   const hero=()=>read().heroes[seat];
   const active=()=>read() && !read().outcome;
   const world=(x,y)=>scene.ground(x,y);
@@ -134,7 +135,7 @@ export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,te
   function press(e) {
     if (!active() || drag) return;
     e.preventDefault();
-    if (document.activeElement?.closest('.uk-hud')) document.activeElement.blur();
+    if (doc.activeElement?.closest('.uk-hud')) doc.activeElement.blur();
     const mini=e.currentTarget===map;
     const p=position(e);
     if (!p) return;
@@ -186,17 +187,15 @@ export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,te
     e.preventDefault();
     scene.zoom(Math.sign(e.deltaY));
   },{passive:false});
-  on(window,'blur',reset);
-  on(window,'keydown',e=>{
+  on(view,'blur',reset);
+  on(view,'keydown',e=>{
     if (!active() || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey ||
         e.target.closest?.('input,select,textarea,[contenteditable="true"]')) return;
     const key=bindKey(e), action=actionFor(loadBinds(),key,'battle');
     const item=CROWN_ITEM_KEYS.indexOf(key);
     let run;
-    if (action==='menu') {
-      if (!arm && !panel()) return;
-      run=arm?cancel:()=>toggle('');
-    } else if (action==='pause') run=pause;
+    if (action==='menu') run=arm ? cancel : panel() ? ()=>toggle('') : pause;
+    else if (action==='pause') run=pause;
     else if (action==='build') run=()=>toggle('shop');
     else if (action==='character_sheet') run=()=>toggle('scores');
     else if (action==='camera_center' || action==='select_hero') run=()=>look();
@@ -217,7 +216,7 @@ export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,te
     e.preventDefault();
     if (!e.repeat) run();
   },{capture:true});
-  on(window,'keyup',e=>held.delete(actionFor(loadBinds(),bindKey(e),'battle')));
+  on(view,'keyup',e=>held.delete(actionFor(loadBinds(),bindKey(e),'battle')));
   function update(dt) {
     const g=read(), h=hero(), ally=g.heroes[seat^1];
     if (camera==='ally') {
