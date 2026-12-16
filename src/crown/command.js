@@ -5,6 +5,7 @@ import { emblem, equipment, portrait, sigil, spells } from './command-art.js';
 import { battleAudio, battlePreferences } from './command-audio.js';
 import { battleInput, label, slotLabel } from './command-input.js';
 import { gear, gearTip, market } from './command-shop.js';
+import { lessons } from './command-lessons.js';
 import { drawMap } from './command-map.js';
 export { clock } from './command-banner.js';
 
@@ -22,7 +23,8 @@ function markup(delve) {
     <div class="rc-lower">
       <div class="rc-speech" role="status" aria-atomic="true" hidden><strong></strong> <span></span></div>
       <div class="rc-fallen" hidden><strong></strong><span></span></div>
-      <div class="rc-intro">
+      <div class="rc-lesson" role="status" aria-atomic="true" hidden><strong></strong><span></span></div>
+      <div class="rc-intro" hidden>
         <span></span><button type="button" class="rc-gold">Take command</button>
       </div>
       <div class="rc-aim" hidden><strong></strong>
@@ -49,9 +51,13 @@ function markup(delve) {
 }
 
 const SUBTITLES = 'zillions_crown_subtitles';
-function showSubtitles() {
-  try { return localStorage.getItem(SUBTITLES)!=='off'; }
-  catch { return true; }
+const TIPS = 'zillions_crown_tips';
+const seenTips = new Set(); // Restarting a battle in this tab should not repeat its lessons.
+function preference(name,fallback=true) {
+  try {
+    const value=localStorage.getItem(name);
+    return value==null ? fallback : value==='on';
+  } catch { return fallback; }
 }
 
 export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
@@ -65,7 +71,10 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   const touch = matchMedia('(pointer:coarse)').matches;
   const settings = battlePreferences();
   const beats = g.mission.beats || [];
-  let subtitles = showSubtitles(), currentLine = null;
+  const starter = gear('thorn');
+  const coach = touch ? null : lessons(g,books[0],starter,seenTips);
+  let tips = preference(TIPS,g.difficulty<=1), lesson = '';
+  let subtitles = preference(SUBTITLES), currentLine = null;
   const audio = battleAudio(g,settings,spells[h.key]);
   const reduced = settings.reduceEffects || matchMedia('(prefers-reduced-motion:reduce)').matches;
   let panel = '', marketTap, previous = '', confirm = '';
@@ -78,7 +87,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   const layer=q('.rc-hud'), map=q('.rc-map'), modal=q('.rc-modal'), tip=q('.rc-tooltip');
   const intro=q('.rc-intro'), aim=q('.rc-aim'), back=q('.rc-return'), fallen=q('.rc-fallen'), news=q('.rc-news');
   const purse=q('.rc-shop b'), pack=q('.rc-pack'), flashes=q('.rc-points'), face=q('.rc-hero .rc-face');
-  const speech=q('.rc-speech');
+  const speech=q('.rc-speech'), cue=q('.rc-lesson');
   const powers=[...root.querySelectorAll('.rc-power')].map((el,i)=>{
     const icon = el.querySelector('i');
     const spell=books[i];
@@ -95,6 +104,13 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   write(ui.hero,captain);
   write(q('.rc-shop kbd'),label('build'));
   write(q('.rc-return span'),'Follow ' + captain + (touch ? '' : ' · ' + label('camera_center')));
+  const cues=coach && {
+    rain:['Press '+label('ability1'),'Aim '+books[0].name+' at a group of foes, then left-click.',powers[0].el],
+    move:['Right-click','Move Fen toward the front. He shoots nearby foes.'],
+    shop:['Press '+label('build'),'Shop for a '+starter.name+' · '+starter.cost+' gold for +'+starter.damage+' attack.',q('.rc-shop')],
+    locate:['Click the objective','Find the jailer, then right-click to attack.',q('.rc-goal')],
+    key:['Right-click the key','Picking it up heals you and '+g.companion?.name+'.'],
+  };
   const introCopy=touch ? 'Tap to move. Tap the first spell, then a foe.' :
     'Right-click to move or attack. Press ' + label('ability1') + ', then click the horde.';
   layer.classList.toggle('rc-delve',delve);
@@ -142,11 +158,10 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     if (panel==='pause') write(q('[data-option="mute"]'),audio.muted ? 'Turn sound on' : 'Mute sound');
     else tell(audio.muted ? 'Sound off' : 'Sound on');
   }
-  function toggleLines(button) {
-    subtitles=!subtitles;
-    button.setAttribute('aria-checked',subtitles);
-    write(button,subtitles ? 'Subtitles on' : 'Subtitles off');
-    try { localStorage.setItem(SUBTITLES,subtitles?'on':'off'); }
+  function toggle(button,name,title,value) {
+    button.setAttribute('aria-checked',value);
+    write(button,title+(value?' on':' off'));
+    try { localStorage.setItem(name,value?'on':'off'); }
     catch { /* Keep the choice for this battle if storage is blocked. */ }
   }
   const input=battleInput({ canvas,map,g,scene,send,books,tell,audio,signal,
@@ -176,6 +191,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     if (panel==='shop') return menu();
     if (confirm) return;
     previous=panel;
+    coach?.used('shop');
     open('shop');
     marketTap=market(modal,g,send,initial);
     if (h.gold>=gear('thorn').cost) offerShown=true;
@@ -195,7 +211,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     } else {
       modal.classList.add('rc-information');
       modal.innerHTML=`<div class="rc-notes">
-        <small>Battle paused${delve?' · Room '+(g.mission.id-1)+' of 5':''}</small><h2 id="rc-shop-title"></h2>
+        <small>Battle paused · Mission ${g.mission.id} of 6</small><h2 id="rc-shop-title"></h2>
         <p class="rc-status"></p><p class="rc-tally">${stats} · ${h.earned} gold earned</p>
         <div class="rc-help">
           ${delve?'<p class="rc-tip"></p><p class="rc-ally-help"></p><p class="rc-rescue"></p>':''}
@@ -208,8 +224,9 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
           <p>Drag to look around. Select your portrait to follow your hero. ${touch?'Pinch':'Scroll'} to zoom.</p>
           <p class="rc-keys"></p>
         </div></div>
-        <div class="rc-options${beats.length?' rc-voiced':''}"><button type="button" data-close class="rc-gold">Resume</button>
+        <div class="rc-options"><button type="button" data-close class="rc-gold">Resume</button>
           ${beats.length ? '<button type="button" role="switch" data-option="lines" aria-checked="'+subtitles+'">'+(subtitles?'Subtitles on':'Subtitles off')+'</button>' : ''}
+          ${coach ? '<button type="button" role="switch" data-option="tips" aria-checked="'+tips+'">Battle tips '+(tips?'on':'off')+'</button>' : ''}
           <button type="button" data-option="shop">Field shop</button>
           <button type="button" data-option="mute">${audio.muted?'Turn sound on':'Mute sound'}</button>
           <button type="button" data-option="retry">Restart</button>
@@ -237,7 +254,8 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       if (button.hasAttribute('data-close')) return menu();
       if (panel==='shop') return marketTap(button);
       const action=button.dataset.option;
-      if (action==='lines') toggleLines(button);
+      if (action==='lines') toggle(button,SUBTITLES,'Subtitles',subtitles=!subtitles);
+      if (action==='tips') toggle(button,TIPS,'Battle tips',tips=!tips);
       if (action==='mute') mute();
       if (action==='shop') shop();
       if (action==='exit' || action==='retry') pausePage(action);
@@ -254,7 +272,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     else if (button.matches('.rc-shop')) shop();
     else if (button.matches('.rc-pause')) menu();
     else if (button.matches('.rc-hero,.rc-return')) input.camera();
-    else if (button.matches('.rc-goal')) input.camera(g.focus.x,g.focus.z);
+    else if (button.matches('.rc-goal')) { coach?.used('locate'); input.camera(g.focus.x,g.focus.z); }
     else if (button.matches('.rc-keep')) input.camera(g.keep.x,g.keep.z);
     else if (button.matches('.rc-ally')) input.locateAlly();
     else if (button.matches('.rc-aim button')) input.cancel();
@@ -397,9 +415,9 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       write(pack.children[i].querySelector('b'),cd>0?Math.ceil(cd):'');
     }
     write(purse,Math.floor(h.gold)+' gold');
-    const ready=h.gold>=gear('thorn').cost && !h.items.length;
+    const ready=h.gold>=starter.cost && !h.items.length;
     layer.classList.toggle('rc-afford',ready);
-    if (ready && !offerShown && !waiting && !g.outcome && !input.arm && h.hp>0 && g.time>2) {
+    if (!coach && tips && ready && !offerShown && !waiting && !g.outcome && !input.arm && h.hp>0 && g.time>2) {
       if (tell('Open the shop to buy your first upgrade.',1,4)) offerShown=true;
     }
   }
@@ -448,15 +466,36 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     }
     const showAim=!panel && input.arm;
     layer.classList.toggle('rc-aiming',!!showAim);
+    const entering=intro.hidden;
     intro.hidden=!waiting || panel!=='' || !!showAim;
     if (!intro.hidden) {
-      write(intro.firstElementChild,input.free ? 'Your camera has moved away from '+captain+'.' : introCopy);
+      const copy=!coach ? introCopy : tips ? 'Right-click the ground to move Fen. He shoots nearby foes.' : 'Hold the River Gate until all nine wagons cross.';
+      write(intro.firstElementChild,input.free ? 'Your camera has moved away from '+captain+'.' : copy);
+      // Native Enter activation without taking focus from another control.
+      if (entering && !touch && document.activeElement===document.body) intro.lastElementChild.focus({preventScroll:true});
       write(intro.lastElementChild,input.free ? 'Follow '+captain : 'Take command');
     }
     back.hidden=!input.free || !!showAim || !intro.hidden || dead || panel!=='';
     aim.hidden=!showAim;
-    if (showAim) write(aim.firstElementChild,input.arm.name+' · Pick a point');
+    if (showAim) {
+      const leftClick=coach && tips && input.arm.slot===0;
+      write(aim.firstElementChild,input.arm.name+(leftClick?' · Left-click to cast':' · Pick a point'));
+    }
     inventory();
+  }
+  function teach() {
+    // Leave enough time to read a new cue before the next spoken line.
+    const upcoming=!lesson && subtitles && beats.some(b=>b.at>g.time && b.at-g.time<3);
+    const next=coach.step(!tips || waiting || panel || input.arm || input.free || tipped || !news.hidden || !speech.hidden || upcoming);
+    if (next===lesson) return;
+    cues[lesson]?.[2]?.classList.remove('rc-teaching');
+    lesson=next;
+    cue.hidden=!next;
+    if (!next) return;
+    const [action,copy,button]=cues[next];
+    write(cue.firstElementChild,action);
+    write(cue.lastElementChild,copy);
+    button?.classList.add('rc-teaching');
   }
   function update(game,dt) {
     if (signal.aborted) return;
@@ -465,6 +504,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     feedback();
     deck();
     if (beats.length) dialogue();
+    if (coach) teach();
     bannerUpdate(input.tracking);
     mapDelay-=dt;
     if (mapDelay<=0) {

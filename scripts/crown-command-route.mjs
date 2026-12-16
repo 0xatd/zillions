@@ -82,7 +82,7 @@ try {
     await click('[data-do="start"]');
     await p.waitForSelector('.rc-ally');
     await shot('lockup');
-    assert.match(await p.innerText('.rc-time'),/Room 1\/5/);
+    assert.match(await p.innerText('.rc-time'),/Mission 2\/6/);
     await click('.rc-ally');
     await p.waitForSelector('.rc-return');
     await click('.rc-return');

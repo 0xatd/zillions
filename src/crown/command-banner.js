@@ -66,7 +66,7 @@ function roomStatus(g,q) {
   const c = g.companion;
   q('.rc-ally-face').innerHTML=portrait(c.key);
   write(q('.rc-ally-info strong'),c.name);
-  write(q('.rc-time span'),'Room '+(g.mission.id-1)+'/5');
+  write(q('.rc-time span'),'Mission '+g.mission.id+'/6');
   status.title='You can be rescued once in each room.';
   button.setAttribute('aria-label','Locate '+c.name);
   return tracking => {
@@ -82,12 +82,17 @@ function roomStatus(g,q) {
   };
 }
 
+const lanes = new Map([['West gate','West lane'],['Center gate','Center lane'],['East gate','East lane']]);
+export const riverLane = g => g.mission.room === 'gate' && lanes.get(g.focus?.label);
+
 export function bindBanner(g,q,delve) {
   const goal=q('.rc-goal strong'), progress=q('.rc-goal b'), hint=q('.rc-hint');
   const status=delve ? roomStatus(g,q) : fieldStatus(g,q);
+  const wide = g.mission.room === 'gate' && matchMedia('(min-width:851px)');
   return tracking => {
-    write(goal,g.focus?.label || g.mission.title);
-    write(progress,g.progress);
+    write(goal,riverLane(g) || g.focus?.label || g.mission.title);
+    write(progress,wide.matches
+      ? g.count+'/'+g.total+' people safe' : g.progress);
     write(hint,g.hint);
     status(tracking);
   };

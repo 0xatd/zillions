@@ -182,7 +182,7 @@ try {
     assert.equal(await p.locator('.rc-keep').count(),0);
     assert.match(await p.innerText('.rc-ally'),/Vesper/);
     await checkTiles('.rc-ally',1);
-    assert.match(await p.innerText('.rc-time'),/Room 2\/5\s*2 lives/);
+    assert.match(await p.innerText('.rc-time'),/Mission 3\/6\s*2 lives/);
     assert.equal(await p.locator('.rc-empowered').count(),2);
     if (touch) await activate('.rc-ally');
     else {
