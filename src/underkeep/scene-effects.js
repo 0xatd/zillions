@@ -166,12 +166,42 @@ function eruption(c,view,zone,k,time) {
   }
 }
 
+// The ward's energy travels from each living mage into the Warden.
+// Keep the tether at shoulder height so the hero's target ring stays clear.
+function tethers(c,view,units,time) {
+  const boss=units.find(u=>u.kind==='boss'&&u.warded);
+  if(!boss)return;
+  c.save();
+  for(const u of units) {
+    if(!u.hp||u.warden!==boss.id)continue;
+    const point=(f,sign=0)=>{
+      const arc=Math.sin(Math.PI*f);
+      const wave=Math.sin(time*4.1-f*18)*arc*sign*.13;
+      return view.project(lerp(u.x,boss.x,f)+wave,lerp(u.z,boss.z,f),lerp(1.72,3.68,f)+arc*.72+wave);
+    };
+    for(const s of [-1,1]) {
+      const points=Array.from({length:33},(_,j)=>point(j/32,s));
+      path(c,'#33155672',6,...points);
+      path(c,s>0?'#eda6ff':'#ab57ff',1.9,...points);
+    }
+    c.globalCompositeOperation='lighter';
+    for(let j=0;j<2;j++) {
+      const p=point((time*.684+u.id*.123+j*.5)%1);
+      sparkle(c,p,12,'#c642ff');
+    }
+    sparkle(c,point(0),17,'#a943f3');
+    c.globalCompositeOperation='source-over';
+  }
+  c.restore();
+}
+
 const announce={level:'Level up',drop:'Dropped',pickup:'Key taken',bank:'Key banked',respawn:'Returned'};
 export function effects(c,view,label) {
   let effects=[];
   const tells=new Map();
-  return (g,h,events,units,time,calm)=>{
+  return (g,h,events,units,time,calm,occupied)=>{
     const index=new Map([...units,...g.bases].map(u=>[u.id,u]));
+    tethers(c,view,units,calm?0:time);
     for(const e of events) {
       const source=index.get(e.source);
       if(e.type==='hit'&&e.by!==h.id&&e.source!==h.id)continue;
@@ -214,9 +244,22 @@ export function effects(c,view,label) {
       if(e.type==='hit') {text=Math.round(e.amount);color=e.source===h.id?rose:cream;dx=38;}
       if(e.type==='heal') {text='+'+e.amount;color=aqua;dx=-27;}
       if(e.type==='gold') {text='+'+e.amount+' gold';dx=57;}
-      if(!text)continue;
+      if(!text||age>1.045)continue;
+      // Reserve a lane once. Reflowing numbers in flight causes visible
+      // jumps when another hit lands or the target's bar moves away.
+      const width=String(text).length*9+4;
+      const x=at.x+dx;
+      const y=at.y-px*.72-(calm?48:age*75);
+      if(e.offset===undefined) {
+        e.offset=0;
+        for(let j=0;j<6;j++) {
+          if(!occupied.some(b=>Math.abs(b.x-x)<(b.width+width)/2&&y-e.offset>b.top-11&&y-e.offset<b.bottom+11))break;
+          e.offset+=19;
+        }
+      }
+      occupied.push({x,width,top:y-e.offset-9,bottom:y-e.offset+9});
       c.save();c.globalAlpha=clamp((1.045-age)*3.5);
-      label(c,text,at.x+dx,at.y-px*.72-(calm?48:age*75),color,dx?17:19);
+      label(c,text,x,y-e.offset,color,dx?17:19);
       c.restore();
     }
   };

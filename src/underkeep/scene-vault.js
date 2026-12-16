@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { blooms } from './scene-bloom.js';
+import { abyss } from './scene-abyss.js';
 import { altars } from './scene-altars.js';
 import { Stonework, facing } from '../briarford-heraldry.js';
 import { protectSight } from '../briarford-clearance.js';
@@ -89,6 +90,12 @@ function refuge(side,blue) {
       [1.05,.193,gold],[1.38,-.03,iron],[4.48,-.214,cloth],[5.11,-.106,iron],
       [5.33,.16,copper],[5.55,.123,gold],[5.82,.256,steel],[5.96,.207,glint]]);
     a.banner(facing(u,1.081),5.531,1.71,3.73,{cloth});
+    for(const sign of sides) {
+      const edge=u+sign*.781;
+      a.block(copper,edge,1.436,1.133,.132,3.351,.156);
+      a.block(gold,edge,1.714,1.204,.076,3.12,.067);
+      a.drum(edge,1.068,[[1.181,.193,iron],[1.393,.201,copper],[1.56,.172,gold]]);
+    }
     a.drum(u,0,[[5.97,.77,iron],[6.4,.45,steel],[6.55,.77,copper],[6.73,.816,gold],[6.8,.68,gem]]);
     const [lx,,lz]=at(u,0,0);
     blue.push({x:lx,y:6.83,z:lz,size:1.61});
@@ -106,38 +113,25 @@ function refuge(side,blue) {
     a.drum(j*.493,.479,[[0,.072,gem],[h,.073,gem]],4);
     a.block(iron,j*.493,0,.071,.455,h,.486);
   }
+  // A fan of individually carved brass rays breaks up the broad top
+  // surface that the overhead camera sees on its approach to the gate.
+  for(let j=0;j<13;j++) {
+    const t=Math.PI*(j+.5)/13;
+    const x=Math.cos(t)*3.918,y=4.17+Math.sin(t)*3.402;
+    const angleAt=(k,z,r,c)=>[x+Math.cos(t)*k,y+Math.sin(t)*k,z,r,r,c];
+    a.tube(copper,[angleAt(.363,-1.08,.092,iron),angleAt(.444,-.86,.094,gold),
+      angleAt(.426,.72,.094,copper),angleAt(.481,1.11,.117,gold)],4,{flat:true});
+    if(j%2===0)a.oval(flash,x+Math.cos(t)*.48,y+Math.sin(t)*.488,.142,.156,.149,.276,5,3);
+  }
   a.drum(0,0,[[6.67,.989,iron],[7.88,.802,copper],[8.034,.871,gold]],6);
   a.crest(facing(0,1.83),7.31,1.11,.06);
-  shard(a,0,7.895,0,.58,1.816,gem);
+  a.drum(0,0,[[8.001,.754,gold],[8.127,.688,flash],[8.211,.543,iron]],8);
+  shard(a,0,8.117,0,.58,1.734,gem);
   const mesh=a.finish('refuge');
   mesh.position.set(x,0,32);mesh.rotation.y=angle;
   return mesh;
 }
 
-function pylons(world,blue) {
-  // The far gallery drops into a violet shaft. Its piers live beyond
-  // the impassable edge, leaving the entire playable floor unobstructed.
-  const a=new Stonework();
-  for(const s of sides)for(let i=-5;i<=5;i++) {
-    const x=s*47,z=i*8;
-    a.drum(x,z,[[-31,1.311,iron],[-8,1.391,steel],[-7,2.06,iron],[-6.4,2.112,copper],
-      [-6.1,2.088,gold],[-5.6,1.82,steel],[-5.1,1.57,iron]],8);
-    blue.push({x:40+x,y:-5.2,z:32+z,size:2});
-    if(i!==5) {
-      for(let j=0;j<=12;j++) {
-        const dy=-7.3-4*Math.sin(j*Math.PI/12);
-        a.oval(j%2?steel:iron,x,dy,z+j*.667,.149,.294,.516,5,3);
-      }
-    }
-    a.drum(z,s*40,[[-31,1.7,iron],[-8,2.45,steel],[-7.4,2.6,iron],[-7.1,2.667,copper],
-      [-6.92,2.7,gold],[-6.22,2.121,steel],[-5.8,1.87,iron]],8);
-    blue.push({x:40+z,y:-5.81,z:32+s*40,size:2.25});
-  }
-  const gallery=a.finish('deep-gallery');
-  gallery.position.set(40,0,32);
-  gallery.castShadow=false;
-  world.add(gallery);
-}
 
 function keyShape(a,y,s) {
   const bright=shade(0xffdb47,2.33);
@@ -203,7 +197,7 @@ export function undercroft(world,g,lights,blue,paint) {
     add(mesh);
   }
   for(const base of g.bases)add(refuge(base.side,blue));
-  pylons(world,blue);
+  const clouds=abyss(world,blue);
   const pollen=blooms(world,g.brush,add);
   const jewels=altars(world,g,blue,add);
   world.add(mosaic(g,lights,paint));
@@ -215,6 +209,7 @@ export function undercroft(world,g,lights,blue,paint) {
   world.add(glow);
   return (state,time,h,alive,actors)=>{
     seal.visible=!state.vault.open;
+    clouds(time);
     pollen(time);
     jewels(state,actors,time);
     for(const w of walls)w.userData.keepViewer.set(h.x,1.071,h.z,alive?1.33:0);

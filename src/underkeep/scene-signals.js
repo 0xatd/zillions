@@ -1,6 +1,7 @@
 import { markers } from './scene-marks.js';
 import { effects } from './scene-effects.js';
 import { HEROES } from './heroes.js';
+import { barLayout, edgeAlarm } from './scene-labels.js';
 
 const gilt='#ffdd65',mint='#74f9cd',red='#ff546a',dark='#0e0a24',ivory='#fff5cd';
 const team=['#60dae9','#ff5388',gilt];
@@ -23,30 +24,28 @@ function key(c,x,y) {
   c.restore();
 }
 
-function status(c,view,h,u,a,hover,units) {
-  if(!u.hp||!a.node.visible)return;
-  const avatar=u.kind==='hero',boss=u.kind==='boss',me=h.id===u.id;
-  const pos=a.node.position,head=view.project(pos.x,pos.z,a.height+(u.treasure?1.19:.22));
-  const w=avatar?67:boss?122:37,hh=avatar?6:boss?7:4;
-  if(avatar)for(const other of units) {
-    if(!other.hp||other.id===u.id||other.kind!=='hero')continue;
-    const o=view.project(other.x,other.z,1.49);
-    const dx=head.x-o.x,dy=head.y-o.y;
-    if(Math.abs(dx)<77&&Math.abs(dy)<1.21*view.pixels) {
-      const sign=dx>0?1:-1;
-      head.x=o.x+sign*85;
-      break;
-    }
-  }
-  const x=Math.round(head.x-w/2),y=Math.round(head.y);
-  const tone=me?mint:u.side===h.side?team[h.side]:u.side===2?'#ff9163':red;
+function status(c,h,bar) {
+  const {avatar,boss,me,u,w,full,a}=bar;
+  const x=Math.round(bar.x-w/2),y=Math.round(bar.y),hh=avatar?6:boss?7:4;
+  const tone=me?mint:u.side===h.side?team[0]:u.side===2?'#ff965a':red;
   c.fillStyle=dark;
   c.fillRect(x-2,y-2,w+4,hh+(avatar?8:4));
   c.fillStyle='#553049';c.fillRect(x,y,w,hh);
+  if(a.recent>u.hp) {
+    c.fillStyle='#ffddb2';c.fillRect(x,y,w*Math.min(1,a.recent/u.maxHp),hh);
+  }
   c.fillStyle=tone;c.fillRect(x,y,w*u.hp/u.maxHp,hh);
   c.fillStyle='#fff6';c.fillRect(x,y,w*u.hp/u.maxHp,1);
   if(u.shield>0) {
     c.fillStyle='#fff3b0';c.fillRect(x,y-4,w*Math.min(1,u.shield/u.maxHp),2);
+  }
+  if(boss&&u.warded) {
+    c.fillStyle='#b64bff';c.fillRect(x,y-4,w,3);
+    const right=x+w+13;
+    c.beginPath();
+    for(const [dx,dy] of [[0,-7],[8,-4],[6,6],[0,12],[-6,6],[-8,-4]])c.lineTo(right+dx,y+dy);
+    c.closePath();
+    c.strokeStyle='#f2ceff';c.lineWidth=2;c.stroke();c.fill();
   }
   if(avatar) {
     c.fillStyle='#3375fd';c.fillRect(x,y+hh+1,w*u.mana/u.maxMana,3);
@@ -59,8 +58,12 @@ function status(c,view,h,u,a,hover,units) {
     }
   }
   const condition=u.stun>0?'Stunned':u.root>0?'Rooted':u.treasure?'Treasure':u.hidden?'Hidden':null;
-  if(avatar||boss||hover===u.id||condition) {
-    label(c,condition||u.name,head.x,y-11,condition||me||boss?gilt:u.side===h.side?mint:ivory,boss?17:14);
+  if(full) {
+    label(c,condition||u.name,bar.x,y-12,condition||me||boss?gilt:u.side===h.side?mint:ivory,boss?17:14);
+  } else if(u.stun||u.root) {
+    // A tiny lock marker replaces repeated status captions in a pack.
+    c.fillStyle=u.stun?gilt:mint;
+    c.fillRect(x+w-4,y-2,6,8);
   }
 }
 
@@ -126,11 +129,8 @@ export function signals(canvas,world,view) {
     target(c,view,api,h);
     // Fixed labels yield to live bars, particularly when a group joins
     // its carrier at home or fights directly over a camp's upper lip.
-    const heads=units.filter(u=>u.hp&&actors.get(u.id).node.visible).map(u=>{
-      const a=actors.get(u.id),p=a.node.position;
-      return view.project(p.x,p.z,a.height+(u.treasure?1.19:.22));
-    });
-    const open=p=>!heads.some(q=>Math.abs(q.x-p.x)<85&&Math.abs(q.y-p.y)<41);
+    const {list,occupied}=barLayout(view,h,units,actors,api.hover);
+    const open=p=>!occupied.some(r=>Math.abs(r.x-p.x)<r.width/2+51&&p.y>r.top-11&&p.y<r.bottom+11);
     for(const b of g.bases) {
       const p=view.project(b.x,b.z-b.r-2.5);
       if(open(p))label(c,b.name,p.x,p.y,team[b.side],16);
@@ -162,9 +162,15 @@ export function signals(canvas,world,view) {
       const p=view.project(g.vault.x,g.vault.z-1.91,1.9);
       if(open(p))label(c,'Warden’s vault',p.x,p.y,gilt,17);
     }
-    fx(g,h,events,units,t,calm);
+    edgeAlarm(c,rect.width,rect.height,h.hp/h.maxHp,t,calm);
+    fx(g,h,events,units,t,calm,occupied);
     guide(c,view,h,goal,clock);
-    for(const u of units)status(c,view,h,u,actors.get(u.id),api.hover,units);
+    for(const bar of list)if(bar.full&&Math.hypot(bar.x-bar.head.x,bar.y-bar.head.y)>29) {
+      c.beginPath();c.moveTo(bar.x,bar.y+4);c.lineTo(bar.head.x,bar.head.y+6);
+      c.strokeStyle='#100819cc';c.lineWidth=3;c.stroke();
+      c.strokeStyle='#fff3cd82';c.lineWidth=1;c.stroke();
+    }
+    for(let i=list.length-1;i>=0;i--)status(c,h,list[i]);
   }
   return {size,update,mark(x,z,attack){markAt={x,z,attack,when:time};},dispose(){layer.remove();}};
 }

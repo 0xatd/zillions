@@ -77,6 +77,7 @@ function move(a,u,now,dt,calm,won,tell) {
   a.walk+=((u.moving?1:0)-a.walk)*(1-Math.exp(-dt*17));
   a.stride+=Math.min(.85,travel*d);
   if(u.hp<a.hp)a.hurt=now;
+  a.recent=Math.max(u.hp,a.recent-(now-a.hurt>.236?u.maxHp*dt*1.35:0));
   a.hp=u.hp;
   a.down=!u.hp?Math.min(1,a.down+dt*1.65):0;
   if(!a.node.visible)return;
@@ -108,7 +109,7 @@ export function company(world) {
         a.node.position.set(u.x,0,u.z);
         a.node.rotation.set(0,u.facing,0);
         a.node.scale.copy(a.scale);
-        Object.assign(a,{hp:u.hp,hurt:-2,cast:-2,attack:-2,skill:'',down:0,stride:0,walk:0,death:null,leap:null});
+        Object.assign(a,{hp:u.hp,recent:u.hp,hurt:-2,cast:-2,attack:-2,skill:'',down:0,stride:0,walk:0,death:null,leap:null});
       }
       a.node.visible=onscreen(u.x,u.z);
       for(const e of events) {

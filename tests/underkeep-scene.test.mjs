@@ -98,3 +98,39 @@ test('capture, carrier changes and brush motion reuse existing meshes and preser
   assert.equal(lights.length,4);
   finite(world);
 });
+
+test('crowded health bars remain distinct at the combat camera and widest zoom',async()=>{
+  const {barLayout}=await import('../src/underkeep/scene-labels.js');
+  const actors=new Map(),units=[];
+  for(let id=0;id<7;id++) {
+    const boss=id===4,kind=boss?'boss':id<4?'hero':'mage';
+    const u=Object.freeze({...unit(id,kind),keys:id===1?2:0,stun:1});
+    units.push(u);
+    actors.set(id,{height:boss?6.338:id<4?3.62:2.81,node:{
+      visible:true,position:{x:(id%2)*2.1,y:0,z:boss?-3:Math.floor(id/2)*1.3},
+    }});
+  }
+  for(const pixels of [23,42,68]) {
+    const view={pixels,tilt:.71,project:(x,z,y)=>({x:x*pixels,y:(z-y)*pixels*.71})};
+    const {list,occupied}=barLayout(view,units[0],units,actors,null);
+    assert.equal(list.length,7);
+    assert.equal(list[0].u.id,0);
+    for(const [i,a] of occupied.entries())for(const b of occupied.slice(0,i)) {
+      assert.ok(Math.abs(a.x-b.x)>=(a.width+b.width)/2||a.bottom<=b.top||b.bottom<=a.top);
+    }
+  }
+});
+
+test('the gallery is stable during updates and never creates new torches',async()=>{
+  const {abyss}=await import('../src/underkeep/scene-abyss.js');
+  const world=new Scene(),blue=[];
+  const move=abyss(world,blue),count=blue.length;
+  assert.ok(count>0);
+  for(const light of blue) {
+    assert.ok(light.x<0||light.x>80||light.z<0||light.z>64);
+    assert.ok(light.y<0);
+  }
+  move(3);move(4);
+  assert.equal(blue.length,count);
+  finite(world);
+});
