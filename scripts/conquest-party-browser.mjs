@@ -23,7 +23,7 @@ async function login(n, url) {
   },mail.url);
   await page.route('**/*', route => [server.url,mail.url].includes(new URL(route.request().url()).origin)
     ? route.continue() : route.abort());
-  await page.goto(server.url + '/?quality=low&assetBase=',{waitUntil:'domcontentloaded'});
+  await page.goto(server.url + '/?play=battles&quality=low&assetBase=',{waitUntil:'domcontentloaded'});
   await page.selectOption('#a-hero', heroes[n]);
   if (n === 0) await page.click('#a-friends');
   else {

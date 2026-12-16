@@ -16,7 +16,7 @@ try {
   const page=await browser.newPage({viewport:{width:1440,height:900}, reducedMotion:'reduce'});
   page.setDefaultTimeout(60000);
   page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(server.url+'/?assetBase=&quality=low',{waitUntil:'domcontentloaded'});
+  await page.goto(server.url+'/?play=battles&assetBase=&quality=low',{waitUntil:'domcontentloaded'});
   await page.selectOption('#a-hero','corvin');
   await page.click('#a-conquest');
   await page.waitForFunction(()=>window.__app?.game?.conquest&&!__app._startLock

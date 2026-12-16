@@ -12,7 +12,7 @@ page.setDefaultTimeout(90000);
 page.on('pageerror', error => errors.push(error.message));
 
 async function stage(key) {
-  await page.goto(server.url + '/?quality=low&assetBase=', { waitUntil:'domcontentloaded' });
+  await page.goto(server.url + '/?play=battles&quality=low&assetBase=', { waitUntil:'domcontentloaded' });
   await page.selectOption('#a-hero',key);
   await page.click('#a-conquest');
   await page.waitForFunction(() => window.__app?.game?.conquest && !__app._startLock

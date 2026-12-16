@@ -13,7 +13,7 @@ try {
   const page = await browser.newPage({ viewport:{ width:1440, height:900 } });
   page.setDefaultTimeout(60000);
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto(server.url + '/?quality=low&assetBase=', { waitUntil:'domcontentloaded' });
+  await page.goto(server.url + '/?play=battles&quality=low&assetBase=', { waitUntil:'domcontentloaded' });
   await page.selectOption('#a-hero','iska');
   await page.click('#a-conquest');
   await page.waitForFunction(() => window.__app?.game?.conquest && !__app._startLock

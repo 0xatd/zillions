@@ -13,7 +13,7 @@ try {
   p.setDefaultTimeout(70000);
   p.on('pageerror',e=>errors.push(e.message));
   p.on('request',r=>{if (r.url().includes('/heroes/field/')) requests.push(r.url());});
-  await p.goto((process.env.PLAY_URL || s.url)+'/?quality=low&assetBase=',{waitUntil:'domcontentloaded'});
+  await p.goto((process.env.PLAY_URL || s.url)+'/?play=battles&quality=low&assetBase=',{waitUntil:'domcontentloaded'});
   await p.click('#a-explore');
   const watch=p.locator('#hall-watch'), film=p.locator('#hall-film'), video=film.locator('video');
   const select=key=>p.locator('#hall-roster [data-hero="'+key+'"]').click();

@@ -96,7 +96,7 @@ try {
   await guest.close();
   await host.close();
 
-  const coop = await open(site.url + '/?quality=low');
+  const coop = await open(site.url + '/?play=battles&quality=low');
   await coop.locator('#a-classic').tap();
   await coop.locator('#a-host').tap();
   await coop.locator('#share-url').waitFor();

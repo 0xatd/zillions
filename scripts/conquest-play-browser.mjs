@@ -22,7 +22,7 @@ try {
     if (out) await page.screenshot({path:out+'/'+label+'.jpg',quality:92});
   };
   const start = Date.now();
-  await page.goto(origin+'/?quality='+(process.env.PLAY_QUALITY||'low')+(process.env.PLAY_URL ? '' : '&assetBase='),
+  await page.goto(origin+'/?play=battles&quality='+(process.env.PLAY_QUALITY||'low')+(process.env.PLAY_URL ? '' : '&assetBase='),
     {waitUntil:'domcontentloaded'});
   await page.waitForSelector('#a-conquest');
   await page.evaluate(()=>document.fonts.ready);

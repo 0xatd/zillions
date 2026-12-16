@@ -23,7 +23,7 @@ try {
     window.pad = { buttons: Array.from({ length: 16 }, () => ({ pressed: false })), axes: [0, 0, 0, 0] };
     navigator.getGamepads = () => [pad];
   });
-  await page.goto(server.url + '/?assetBase=&quality=low', { waitUntil: 'domcontentloaded' });
+  await page.goto(server.url + '/?play=battles&assetBase=&quality=low', { waitUntil: 'domcontentloaded' });
   await page.click('#a-conquest');
   await page.waitForFunction(() => __app.game?.conquest && __app.ui.banners && !__app._startLock
     && !__app._preparingBattlefield && !__app._loadingZoom && !__app.missionIntro);

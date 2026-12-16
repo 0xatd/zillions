@@ -560,6 +560,7 @@ try {
   const host = await context('host');
   await host.page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
   await configureRender(host.page);
+  if (conquest || titleSiege) await host.page.locator('#a-battles').click();
   if (conquest) {
     await host.page.locator('#a-hero').selectOption(customHostKey);
     await host.page.locator('#a-friends').click();
@@ -611,6 +612,7 @@ try {
   const guest = await context('guest');
   if (titleSiege || conquest) {
     await guest.page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+    await guest.page.locator('#a-battles').click();
     await guest.page.locator('#a-hero').selectOption('scott');
     await guest.page.locator('#a-join').click();
     await guest.page.locator('#a-link').fill(guestTarget);

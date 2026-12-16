@@ -27,7 +27,7 @@ async function client(hero) {
   }, mail.url);
   await page.route('**/*', r => [server.url,mail.url].includes(new URL(r.request().url()).origin)
     ? r.continue() : r.abort());
-  await page.goto(server.url+'/?quality=low&assetBase=', { waitUntil:'domcontentloaded' });
+  await page.goto(server.url+'/?play=battles&quality=low&assetBase=', { waitUntil:'domcontentloaded' });
   await page.selectOption('#a-hero', hero);
   return page;
 }

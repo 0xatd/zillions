@@ -23,11 +23,17 @@ try {
   page.on('pageerror', e => errors.push(e.stack));
   await page.route('**/*',route => new URL(route.request().url()).origin === server.url ? route.continue() : route.abort());
   await page.goto(server.url + '/?assetBase=&quality=low', { waitUntil:'domcontentloaded' });
-  await page.locator('#a-conquest').waitFor();
+  await page.locator('#a-story').waitFor();
   await page.evaluate(() => {
     window.__pad = { buttons:[], axes:[] };
     Object.defineProperty(navigator,'getGamepads',{ configurable:true, value:()=>[window.__pad] });
   });
+  assert.equal(await page.locator('#screen-account .is-focus').getAttribute('id'), 'a-story');
+  assert.equal((await edges(down))[1], 'a-battles');
+  assert.equal((await edges(A))[1], 'a-guided');
+  assert.equal((await edges(B))[1], 'a-battles');
+  await edges(A);
+  await page.locator('#a-conquest').waitFor();
   assert.equal(await page.locator('#screen-account .is-focus').getAttribute('id'), 'a-guided');
   const hero = await page.inputValue('#a-hero');
   assert.equal((await edges(down,down,down,right))[1], 'a-difficulty');

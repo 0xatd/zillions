@@ -20,7 +20,7 @@ try {
   const shot = async name => {
     if (shots) await page.screenshot({ path:shots + '/' + name + '.jpg', quality:94 });
   };
-  await page.goto(server.url + '/?quality=' + quality + '&assetBase=', { waitUntil:'domcontentloaded' });
+  await page.goto(server.url + '/?play=battles&quality=' + quality + '&assetBase=', { waitUntil:'domcontentloaded' });
   await page.waitForSelector('#a-conquest');
   await page.evaluate(() => document.fonts.ready);
   const initial = await page.inputValue('#a-hero');

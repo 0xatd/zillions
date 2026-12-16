@@ -10,7 +10,7 @@ const p=await b.newPage({viewport:{width:1440,height:840},reducedMotion:'reduce'
 p.setDefaultTimeout(90000);
 p.on('pageerror',e=>errors.push(e.message));
 try{
- await p.goto(s.url+'/?quality=low&assetBase=',{waitUntil:'domcontentloaded'});
+ await p.goto(s.url+'/?play=battles&quality=low&assetBase=',{waitUntil:'domcontentloaded'});
  await p.selectOption('#a-hero','sven');await p.click('#a-conquest');
  await p.waitForFunction(()=>__app.game?.conquest&&!__app._startLock&&!__app._loadingZoom&&!__app._preparingBattlefield);
  await p.evaluate(()=>{

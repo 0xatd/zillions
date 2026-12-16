@@ -14,7 +14,7 @@ page.on('pageerror', error => errors.push(error.message));
 try {
   await page.route('**/*', r => new URL(r.request().url()).origin === server.url ? r.continue() : r.abort());
   for (const key of ['sven','sniper']) {
-    await page.goto(server.url + '/?quality=low&assetBase=', { waitUntil:'domcontentloaded' });
+    await page.goto(server.url + '/?play=battles&quality=low&assetBase=', { waitUntil:'domcontentloaded' });
     await page.selectOption('#a-hero',key);
     await page.click('#a-conquest');
     await page.waitForFunction(() => window.__app?.game?.conquest && !__app._startLock

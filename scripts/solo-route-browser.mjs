@@ -42,7 +42,7 @@ try {
   const fits = async selector => assert.ok(await page.locator(selector).evaluate(el =>
     el.scrollWidth <= el.clientWidth + 1), 'horizontal overflow in ' + selector);
 
-  await page.goto(server.url + '/?assetBase=&quality=low', { waitUntil: 'domcontentloaded' });
+  await page.goto(server.url + '/?play=battles&assetBase=&quality=low', { waitUntil: 'domcontentloaded' });
   await page.selectOption('#a-hero', 'john');
   await tap('#a-play');
   await tap('[data-filter="labyrinth"]');

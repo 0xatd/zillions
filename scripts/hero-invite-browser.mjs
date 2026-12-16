@@ -25,7 +25,7 @@ async function client(phone) {
   }, mail.url);
   await page.route('**/*',r => [server.url,mail.url].includes(new URL(r.request().url()).origin)
     ? r.continue() : r.abort());
-  await page.goto(server.url+'/?quality=low&assetBase=',{ waitUntil:'domcontentloaded' });
+  await page.goto(server.url+'/?play=battles&quality=low&assetBase=',{ waitUntil:'domcontentloaded' });
   await page.waitForSelector('#a-friends');
   // Leave the shared 3D Hall renderer running on both clients.
   if (!screens) await page.evaluate(() => { __app.renderer.render = () => {}; });

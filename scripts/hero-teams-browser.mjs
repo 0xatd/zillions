@@ -13,7 +13,7 @@ try {
   const page = await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
   page.setDefaultTimeout(65000);
   page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(server.url+'/?quality=low&assetBase=',{waitUntil:'domcontentloaded'});
+  await page.goto(server.url+'/?play=battles&quality=low&assetBase=',{waitUntil:'domcontentloaded'});
   const tap = s => page.tap(s);
   const keys = () => page.locator('#teams-seats button').evaluateAll(seats=>seats.map(b=>b.dataset.hero));
   await tap('#a-teams');

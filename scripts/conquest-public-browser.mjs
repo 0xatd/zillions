@@ -17,6 +17,7 @@ try {
   await page.route('**/*',r=>new URL(r.request().url()).origin === server.url ? r.continue() : r.abort());
   const browse = async classic => {
     await page.goto(server.url+'/?quality=low&assetBase=', {waitUntil:'domcontentloaded'});
+    await page.tap('#a-battles');
     if (classic) await page.tap('#a-classic');
     await page.selectOption('#a-hero','sven');
     await page.selectOption('#a-difficulty','brutal');

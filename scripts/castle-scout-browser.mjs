@@ -14,7 +14,7 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.setDefaultTimeout(90000);
-  await page.goto(server.url + '/?quality=low&assetBase=', { waitUntil: 'domcontentloaded' });
+  await page.goto(server.url + '/?play=battles&quality=low&assetBase=', { waitUntil: 'domcontentloaded' });
   await page.click('#a-classic');
   await page.click('#a-bots');
   await page.click('#s-start');

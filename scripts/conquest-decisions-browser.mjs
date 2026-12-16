@@ -20,7 +20,7 @@ try {
     if (out) await page.screenshot({path:out+'/'+name+'.jpg',quality:90});
   };
   await page.route('**/*',r=>new URL(r.request().url()).origin===server.url?r.continue():r.abort());
-  await page.goto(server.url+'/?quality=low&assetBase=',{waitUntil:'domcontentloaded'});
+  await page.goto(server.url+'/?play=battles&quality=low&assetBase=',{waitUntil:'domcontentloaded'});
   if (!out) {
     await page.waitForFunction(()=>window.__app?.renderer);
     await page.evaluate(()=>{__app.renderer.render=()=>{};});

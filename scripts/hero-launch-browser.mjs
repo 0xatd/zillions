@@ -29,7 +29,7 @@ try {
   });
   await page.goto(server.url+'/?assetBase=&quality=low&hero=fen',{waitUntil:'commit'});
   await page.locator('#launch-screen').waitFor();
-  assert.match(await page.innerText('#launch-screen p'),/Loading/);
+  assert.equal(await page.innerText('#launch-screen p'),'Opening the gates…');
   assert.equal(await page.locator('#launch-screen button').isVisible(),false);
   block();
   await page.locator('#launch-screen button').waitFor({timeout:20000});

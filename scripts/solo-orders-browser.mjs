@@ -29,7 +29,7 @@ try {
     return { level: g.levelId, time: Math.round(g.time), x: g.hero.x, z: g.hero.z, kills: g.stats.kills,
       soloTrial: g.soloTrial, hearts: g.stats.nests, won: g.won, choice: g.labyrinthChoices?.first, over: g.over };
   });
-  await page.goto(server.url + '/?assetBase=&quality=low', { waitUntil: 'domcontentloaded' });
+  await page.goto(server.url + '/?play=battles&assetBase=&quality=low', { waitUntil: 'domcontentloaded' });
   await page.selectOption('#a-hero','axe');
   await page.selectOption('#a-difficulty','casual');
   await tap('#a-play');

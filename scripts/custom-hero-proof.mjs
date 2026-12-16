@@ -12,7 +12,7 @@ try{
  for(const [name,width,height] of (portraits||fallback?[['laptop',1366,768]]:[['laptop',1366,768],['phone',390,844]])){
   const p=await b.newPage({viewport:{width,height}}),errors=[];p.on('pageerror',e=>errors.push(String(e)));
   if(fallback)await p.route('**/assets/art-marines/hero_alexander*.glb',r=>r.fulfill({status:200,body:'version https://git-lfs.github.com/spec/v1'}));
-  await p.goto(s.url+'/?assetBase=',{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__app?.assetsLoaded,null,{timeout:120000});
+  await p.goto(s.url+'/?play=battles&assetBase=',{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>window.__app?.assetsLoaded,null,{timeout:120000});
   if(!portraits && !fallback){
    // Isolated in-memory profile: a customizable founder and a recruited companion.
    await p.evaluate(async()=>{const a=__app,{makeMmoCharacter,addMmoCharacter}=await import('/src/mmo-characters.js');

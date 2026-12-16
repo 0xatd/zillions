@@ -70,7 +70,7 @@ const title = page => page.waitForFunction(() => window.__app?.ui._lastScreen ==
 try {
   if (out) await mkdir(out, { recursive: true });
   const host = await client();
-  await host.goto(server.url + '/?assetBase=&quality=low', { waitUntil: 'domcontentloaded' });
+  await host.goto(server.url + '/?play=battles&assetBase=&quality=low', { waitUntil: 'domcontentloaded' });
   await host.selectOption('#a-hero','tynor');
   await host.selectOption('#a-difficulty','brutal');
   await host.click('#a-conquest');
