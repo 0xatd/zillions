@@ -1,0 +1,138 @@
+/* The desktop atlas. Keep the original controls and their hidden states. */
+@media (min-width: 1101px) and (min-height: 630px) {
+  #screen-custom.custom-browser {
+    --atlas-type: Georgia, 'Times New Roman', serif;
+    --atlas-muted: #bbceec;
+    padding: clamp(12px, 2vh, 32px) max(2.5vw, 50vw - 790px);
+    grid-template-columns: clamp(190px, 15vw, 238px) minmax(0,1fr) clamp(350px, 28vw, 426px);
+    grid-template-areas: "head head head" "views views views" "nav list detail" "actions actions actions";
+    gap: 10px;
+    background: linear-gradient(#10193e80, #070b31a6 40%, #060825bd),
+      url("assets/menu/briarford.webp") center / cover;
+
+    & .custom-head { padding: 0 0 4px; background: transparent; border: 0; gap: 18px; }
+    & .custom-head h1 {
+      color: #ffe197; font: bold 32px/1.25 var(--atlas-type); letter-spacing: .01em;
+      text-shadow: 0 2px #562717, 0 3px 10px #05091e;
+    }
+    & :is(.cu-browser-head, .custom-nav, .custom-list-panel, .custom-detail, .custom-actions) {
+      background: var(--guild-slate);
+      border: 1px solid var(--guild-line);
+      box-shadow: inset 0 1px #b0c5ff24, 0 5px 14px #04051c54;
+      border-radius: 7px;
+    }
+    & .cu-browser-head { padding: 0 6px; }
+    & .cu-views button {
+      padding-inline: 23px; font-size: 18px; font-weight: 700; color: var(--atlas-muted);
+    }
+    & .cu-views button[aria-pressed=true] {
+      color: var(--guild-gold); border-color: currentColor;
+      background: linear-gradient(transparent, #4263bb55);
+    }
+    & #cu-feature:not([hidden]) {
+      padding: 7px 10px 7px 20px; border-left: 1px solid var(--guild-line);
+      background: linear-gradient(100deg, #59276366, transparent 68%);
+    }
+    & #cu-feature h2 { color: #ffe29d; font: bold 18px var(--atlas-type); }
+    & #cu-feature h2 span { color: var(--guild-mint); font: 600 14px Rajdhani, sans-serif; }
+    & #cu-feature p { color: #dee7ff; font-size: 15px; }
+    & :is(.custom-nav, .custom-list-panel) { padding: 16px 12px 12px; }
+    & :is(.custom-filter-group > span, .custom-nav label, .custom-list-head, .modeeyebrow) {
+      color: #9ed5ff; text-transform: uppercase; letter-spacing: .12em; font: 700 12px/1.3 Rajdhani, sans-serif;
+    }
+    & .custom-nav { overflow: auto; }
+    & .custom-filter-group { margin-top: 0; }
+    & .custom-filter-group > span { padding: 0 10px 5px; }
+    & #cu-mode-filters button {
+      padding: 10px; color: #cfddfa; font-size: 17px; border-radius: 3px;
+    }
+    & #cu-mode-filters button::before {
+      content: ""; display: inline-block; width: 6px; height: 6px;
+      margin: 0 12px 2px 1px; border: 1px solid #8096ce; transform: rotate(45deg);
+    }
+    & #cu-mode-filters button.sel {
+      background: linear-gradient(90deg, #425eaac9, #24366f44); color: #ffdf8e; border-color: var(--guild-gold);
+    }
+    & #cu-mode-filters button.sel::before {
+      border-color: #fffab2; background: var(--guild-gold); box-shadow: 0 0 9px #ffa93999;
+    }
+    & :is(#cu-search, #cu-host-visibility select, #cu-rules) {
+      border: 1px solid var(--guild-line); background: #0c1234; color: white;
+      border-radius: 4px; font: 600 16px Rajdhani, sans-serif;
+    }
+    & #cu-search::placeholder { color: #9daccc; }
+    & .custom-list-head { padding-inline: 17px; }
+    & :is(.play-scroll, #cu-detail) { scrollbar-color: #647dc4 #0d1430; scrollbar-width: thin; }
+    & :is(.custom-map-row, .custom-live-row) {
+      min-height: 62px; padding-block: 6px; flex: none; border: 1px solid #384c80; border-radius: 5px;
+      background: linear-gradient(110deg,#283d75aa,#1c285550); font: 600 16px/1.2 Rajdhani, sans-serif;
+    }
+    & .custom-map-row { grid-template-columns: 48px minmax(0,1fr) auto; }
+    & .custom-map-icon { width: 48px; height: 48px; border-radius: 4px; border-color: #7e8fb2; }
+    & #cu-list .custom-map-row b, & .custom-live-row b { font-size: 18px; }
+    & #cu-list .custom-map-row small, & .custom-live-row small { color: var(--atlas-muted); font: 500 15px/1.2 Rajdhani, sans-serif; letter-spacing: 0; }
+    & .custom-player-count { color: var(--guild-mint); font-size: 17px; }
+    & :is(.custom-map-row,.custom-live-row):hover { background: #344d89; border-color: #80baff; }
+    & #cu-list .custom-map-row.selected, & .custom-live-row.selected {
+      border-color: var(--guild-gold); background: linear-gradient(95deg, #374d91, #22396f);
+      box-shadow: inset 3px 0 var(--guild-gold), inset 0 1px #fdf4ad30;
+    }
+    & #cu-list .custom-map-row.selected small { color: #f2f5ff; }
+    & #cu-detail { padding: 13px 14px; border: 5px solid #e8a43a; border-image: var(--guild-frame); overflow-wrap: anywhere; }
+    & #cu-detail h2, & .play-join h2 {
+      color: #ffdc87; font: bold 22px/1.18 var(--atlas-type); letter-spacing: 0; text-transform: none;
+    }
+    & #cu-detail p { color: #e0e9ff; line-height: 1.35; }
+    & .custom-map-preview { border: 2px solid #daaa5b; border-radius: 5px; overflow: hidden; }
+    & .solo-route { border-color: #3c7a9c; border-left-color: var(--guild-mint); background: #15466999; font-size: 15px; }
+    & .solo-route p b { color: var(--guild-mint); }
+    & #play-match { flex: none; margin-top: 4px; }
+    & #play-match summary {
+      border: 1px solid #485c95; background: #24397188; border-radius: 4px;
+      color: var(--atlas-muted); padding: 10px 12px; font-size: 17px;
+    }
+    & #play-match summary::marker { color: var(--guild-gold); }
+    & #play-match summary b { color: #ffdf8f; }
+    & :is(#play-heroes, #play-diff) { margin-top: 7px; }
+    & #play-heroes .herocard { flex-basis: calc((100% - 12px)/3); min-width: 0; padding: 7px 4px; }
+    & #play-heroes .herocard small { color: #c2d0ed; font-size: 12px; }
+    & .custom-actions { padding: 11px 16px; align-items: center; }
+    & #cu-host-visibility { color: var(--atlas-muted); font-size: 15px; }
+    & :is(.custom-actions, #cu-empty) button,
+    & :is(#cu-back, #cu-settings, #cu-social-area #social-toggle, #cu-sign-in),
+    & #cu-feature :is(#cu-siege, #cu-siege-host) {
+      background: var(--guild-blue); color: #f1f6ff; border: 1px solid #6c89d8;
+      box-shadow: inset 0 1px #c2efff4d, 0 2px 4px #060a22a6;
+      border-radius: 5px; font: 700 17px Rajdhani, sans-serif; letter-spacing: .01em;
+    }
+    & :is(#cu-back, #cu-settings, #cu-social-area #social-toggle, #cu-sign-in) { padding: 6px 15px; }
+    & :is(.custom-actions,#cu-empty) button.primary {
+      color: #311634; background: var(--guild-button); border-color: #ffe598;
+      box-shadow: inset 0 1px #fff9ce, inset 0 -3px #c76513, 0 2px 9px #050a22;
+      text-shadow: none; font-size: 19px;
+    }
+    & .custom-actions button { padding: 10px 24px; min-height: 47px; }
+    & .custom-actions #cu-invite { color: #b9daff; font-size: 16px; background: none; box-shadow: none; border-color: transparent; padding-inline: 10px; }
+    & :is(.cu-views,#cu-mode-filters) button:hover, & #play-match summary:hover { color: white; background: #465fa288; }
+    & :is(.custom-actions, .custom-head, #cu-empty) button:enabled:hover { filter: brightness(1.18); }
+    & :is(button,summary,input,select):focus-visible { outline: 2px solid #fff1a0; outline-offset: -2px; }
+    & .custom-live-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto auto; overflow-wrap: anywhere; }
+    & .custom-status { font-size: 13px; }
+    & :is(.custom-actions button, .custom-live-row):disabled { opacity: .55; filter: grayscale(.65); cursor: default; }
+    & #cu-note:not(:empty) { color: #ccdef7; font-size: 16px; max-width: none; opacity: 1; margin-top: 12px; }
+    & .play-join h2 { margin: 0 0 12px; }
+    & #cu-empty { padding: 18px; background: #24396a77; border: 1px solid #405789; border-radius: 5px; }
+    & #cu-empty h3 { font-size: 21px; margin: 0 0 12px; }
+    & #cu-empty button:not([hidden]) { display: inline-block; min-height: 50px; padding-block: 10px; }
+    &.cu-rooms:has(.cu-no-room):has(#cu-live:empty) {
+      grid-template-areas: "head head head" "views views views" "nav list list" "actions actions actions";
+      & .cu-no-room { display: none; }
+      & .custom-list-panel {
+        padding: 24px;
+        background: linear-gradient(95deg,#0d1740 6%,#101d46eb 36%,#101d4644 90%),
+          url("assets/menu/briarford.webp") center / cover;
+      }
+      & #cu-empty { max-width: 480px; }
+    }
+  }
+}
