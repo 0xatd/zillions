@@ -80,3 +80,25 @@ test('Fen carries the same pin, ribbon and quiver through both scenes and reacts
     assert.equal(JSON.stringify(g),before);
   }
 });
+
+test('Fen’s drawn bow still joins both string tips and its nock under the large sun pauldron',()=>{
+  const g=createBattle({kind:'hold',id:1,biome:'city'},{hero:'sniper',seed:33});
+  const cast=company(new Scene());
+  cast.update(g,.016,false,()=>true);
+  const {node,pose}=cast.living.get(g.hero.id);
+  const at=name=>node.getObjectByName(name);
+  const nock=at('nocked_arrow');
+  assert.equal(at('socket_muzzle').parent.name,'weapon');
+  for(const q of [{charge:.94},{charge:1,move:1,phase:.43},{recovery:1},{recovery:.41,move:1}]) {
+    pose(q);
+    const shot=nock.getWorldPosition(new Vector3());
+    for(const name of ['top','base']) {
+      const wire=at('bowstring_'+name);
+      const tip=at('tip_'+name).getWorldPosition(new Vector3());
+      assert.ok(wire.getWorldPosition(new Vector3()).distanceTo(shot)<.0001);
+      assert.ok(wire.localToWorld(new Vector3(0,1,0)).distanceTo(tip)<.0001);
+    }
+    if(q.charge)assert.ok(nock.scale.x>.99);
+    else assert.ok(nock.scale.x<.001);
+  }
+});

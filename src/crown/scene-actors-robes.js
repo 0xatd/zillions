@@ -2,18 +2,19 @@ import {fabricJoint, joint, shade, sides, TAU, blend} from '../captains/sculpt.j
 import {figure, ease} from '../captains/rig.js';
 import {boots, gloves, sleeves, tunic} from '../captains/tailor.js';
 import {face, lock} from '../captains/faces.js';
+import {greaves} from './scene-actors-regalia.js';
 
 export const black=0x101625, iron=0x344452, pewter=0x8295a1, gild=0xc28843, gilt=0xf1c778;
 export const hide=0x552f20, skin=0xcd875e, bright=0xffebaf;
 
-export function dress(key,{foe=false,heavy=false,shirt=iron,hem=black,bracer=hide,trim=gild,scale=1.23}={}) {
+export function dress(key,{foe=false,heavy=false,shirt=iron,hem=black,bracer=hide,trim=gild,scale=1.23,width=heavy?1.247:1}={}) {
   const rig=figure(key,foe,{
-    scale,hip:1.016,stance:heavy?.211:.155,span:heavy?.371:.298,
+    scale,hip:1.016,stance:heavy?.225:key==='sniper'?.205:.155,span:.298*width,
     shoulder:.522,neck:.899,upper:.403,fore:.415,step:.484,thigh:.465,shin:.447,
   });
   rig.head.position.z=.071;
-  const width=heavy?1.247:1;
-  boots(rig,{trousers:black,upper:heavy?iron:0x51382f,toe:heavy?pewter:0x503229,
+  if(key==='sniper')greaves(rig);
+  else boots(rig,{trousers:black,upper:heavy?iron:0x51382f,toe:heavy?pewter:0x503229,
     cuff:trim,shin:heavy?iron:0x392b2a,armor:heavy,width});
   sleeves(rig,{shirt:heavy?black:0x453635,bracer,trim,width,armor:heavy});
   gloves(rig,{palm:heavy?iron:0x583725,fingers:heavy?pewter:skin,cuff:trim,
@@ -72,7 +73,7 @@ export function mantle(rig,{fabric,shadow,edge=gild,width=.629,length=1.456,wind
   return root;
 }
 
-export function collar(rig,base,edge,span=1) {
+export function collar(rig,base,edge,span=1,brooch=true) {
   const {cloth,metal}=rig.paint(rig.body);
   for(let k=0;k<3;k++){
     const c=shade(base,.774+k*.175), rise=k*.085;
@@ -86,6 +87,7 @@ export function collar(rig,base,edge,span=1) {
       [.642+rise,w*.897,.313,-.066,0,shade(c,1.26)],
       [.69+rise,w*.63,.254,-.048,0,shade(c,.64)]],19,{warp:fold});
   }
+  if(!brooch)return;
   const x=.362*span;
   metal.tube(gild,[[x,.483,.149,.117],[x,.493,.307,.128,.127,gilt],
     [x,.499,.321,.109,.109,0x91532e],[x,.5,.33,.091,.091,gild]],13);

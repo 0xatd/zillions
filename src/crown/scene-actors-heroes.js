@@ -1,11 +1,12 @@
 import { fabricJoint, joint, mix, shade, sides, TAU, workshop } from '../captains/sculpt.js';
 import { reach, ease } from '../captains/rig.js';
-import { hood } from '../captains/faces.js';
-import { longbow, quiver } from '../captains/archers.js';
+import { fenFace } from './scene-actors-faces.js';
+import { rangerHood, greenMantle, sunArmor, clover, citron, forest, gold, light, amber } from './scene-actors-regalia.js';
+import { longbow } from '../captains/archers.js';
 import { moth } from '../captains/moth.js';
 import { dress, mantle, portrait, collar, plates, black, iron, gild, gilt, hide, bright } from './scene-actors-robes.js';
 
-const sprig=0x96bd39, pine=0x123c32, leaf=0x377544;
+const sprig=0xa2e212;
 const indigo=0x323467, shadow=0x151632, crimson=0x993236;
 
 // The broken green ribbon is the piece of Fen's uniform that makes
@@ -19,12 +20,12 @@ function ribbon(rig,dungeon) {
     const tip=fabricJoint(root,'ribbon-tip',.52,-.139,-.26);
     const cloth=rig.paint(root);
     cloth.bend={child:tip,weight:x=>ease(.29,.91,x)};
-    cloth.cloth.patch(leaf,Array.from({length:14},(_,i)=>{
+    cloth.cloth.patch(clover,Array.from({length:14},(_,i)=>{
       const k=i/13,f=.069*Math.sin(10*k+s);
-      const x=k*(1.16+s*.141), z=-k*(.779-.25*s)+.774*f;
+      const x=k*(1.271+s*.193), z=-k*(.779-.25*s)+.774*f;
       const y=f-.26*k+.201*s*k;
-      return [[x,y,z,.51<k?0x56953a:0x6e9e35],[x,y+.047,z+.081,sprig],
-        [x+(i===13?.162:0),y+.112,z+.114,0xd0db58]];
+      return [[x,y,z,.51<k?0x5bac00:0x71b719],[x,y+.069,z+.121,sprig],
+        [x+(i===13?.168:0),y+.159,z+.154,0xe9ff39]];
     }));
     // Stay fixed to the wrist, but let the wind carry both strips past
     // the left edge of the mantle even when the bow grip turns.
@@ -41,52 +42,55 @@ function ribbon(rig,dungeon) {
   }
 }
 
-function shoulderPin(rig) {
-  // The quiver hangs on a dark leather strap. The old gate-sun brooch
-  // faces up and back, so it reads in play as well as in the portrait.
-  const {cloth,metal}=rig.paint(rig.body);
-  const leather=[[.43,.513,-.293,.063,.033],[.244,.411,-.463,.059,.028],
-    [.041,.294,-.511,.057,.027],[-.14,.193,-.503,.057,.023],[-.333,.127,-.398,.052,.02]];
-  cloth.tube(0x653923,leather,8,{axis:[-.5,1,0]});
-  for(const s of sides) {
-    cloth.tube(0xb8783b,leather.map(([x,y,z])=>[x+s*.023,y-s*.044,z-.024,.006]),4);
+function fletching(rig) {
+  const bag=joint(rig.body,'quiver',-.523,.286,-.529,.17,0,.431);
+  const {cloth,metal}=rig.paint(bag);
+  cloth.stack(0x63233b,[[-.63,.123],[-.557,.181],[.297,.196],[.471,.216],
+    [.568,.249],[.577,.196],[.448,.179,undefined,0,0,black]],9);
+  for(const [y,r] of [[-.557,.19],[.329,.219],[.503,.263]]) {
+    metal.stack(gold,[[y-.033,r*.947,undefined,0,0,amber],[y-.013,r],[y+.061,r],
+      [y+.074,r*.923,undefined,0,0,light]],9,{caps:false});
   }
-  for(const [x,y,z] of leather.slice(1,-1)) metal.oval(gild,x,y,z-.031,.018,.018,.014,6,3);
-  const pin=joint(rig.body,'sun-brooch',.402,.513,-.333,-.64,Math.PI-.49);
-  const disk=rig.paint(pin).metal;
-  disk.tube(0x6e391f,[[0,0,-.11,.162],[0,0,-.028,.183,.183,gild],
-    [0,0,0,.174,.174,gilt],[0,0,.01,.148,.148,0x814924]],16);
-  for(let i=0;i<12;i++) {
-    const t=i*TAU/12;
-    const at=(r,a,z)=>[r*Math.sin(a),r*Math.cos(a),z];
-    disk.facet(gild,[at(.047,t,.02),at(.077,t-.225,.02),at(i%2?.111:.15,t,.018),
-      at(.077,t+.225,.02)],at(.079,t,.046).concat(gilt));
+  for(const s of sides)metal.tube(gold,[[s*.13,.275,-.14,.018],[s*.051,.114,-.198,.024],
+    [s*.116,-.016,-.159,.019],[0,-.229,-.186,.011]],5);
+  rig.before.push(q=>{
+    const slip=ease(.39,.81,q.down);
+    bag.position.x=-.523-.184*slip;
+    bag.position.z=-.529+.259*slip;
+    bag.rotation.x=.17-.139*slip;
+    bag.rotation.z=.419+.051*q.walk+.057*q.loose;
+  });
+  for(let i=0;i<4;i++) {
+    const x=i%2?.091:-.091,z=i<2?-.083:.073;
+    const pivot=joint(bag,'fletching_'+i,x,.441,z);
+    const feather=rig.paint(pivot).cloth;
+    const y=.726-(i%3)*.097;
+    feather.stack(0x4d2032,[[0,.026],[y,.022,undefined,0,0,amber]],5);
+    for (const s of sides) {
+      const at=(x,h,z,c)=>[s*x,y+h,z,c];
+      for(const k of [0,1,2]) {
+        const t=-.109*k;
+        feather.facet(gold,[k?at(0,t,0,amber):at(.007,.076,0,light),at(.103,t-.036,-.021,light),
+          at(.097,t-.118,-.017,gold),at(.002,t-.196,.019,amber)],
+          at(.033,t-.088,-.054,0xffcb14));
+      }
+    }
+    rig.before.push(q=>{
+      const sway=.067*q.step*Math.sin(TAU*q.phase+.22*i)+.053*q.hurt;
+      pivot.rotation.set(1.286*z+sway,.22*(i-2),-x*1.31+.238*sway-.046*q.loose);
+    });
   }
-  disk.oval(bright,0,0,.031,.054,.054,.034,9,4);
 }
 
 function fen(dungeon) {
-  const rig=dress('sniper',{shirt:0x5b4331,hem:0x322b27,bracer:hide,trim:gild,scale:1.308});
+  const rig=dress('sniper',{shirt:0x188335,hem:forest,bracer:0x61233a,trim:gold,scale:1.317,width:1.208});
   const {body,head,left,right,pelvis}=rig;
-  mantle(rig,{fabric:leaf,shadow:0x092e26,edge:0xc5a24a,width:.755,length:1.41,wind:.366,split:.325});
-  collar(rig,pine,0xb68e43);
-  portrait(rig,{covered:!dungeon});
-  shoulderPin(rig);
-  if (!dungeon) hood(rig,{fabric:0x2c6638,rim:0x8e963d,lining:0x172924,width:1.133,height:1.38,point:-.018,leaves:true});
-  else {
-    const folded=rig.paint(body).cloth;
-    folded.stack(pine,[[.331,.064,.068,-.428],[.49,.292,.123,-.332],[.598,.353,.167,-.266,0,leaf],
-      [.76,.273,.138,-.205,0,pine]],14,{warp(pt,a,i){pt[1]+=.074*Math.sin(a*3+i);}});
-  }
-  const bag=quiver(rig,0x77452a,gild,0xe5b26c);
-  bag.scale.set(1.181,1.162,1.181);
-  rig.before.push(q=>{
-    bag.position.z-=.085*(1-q.down);
-    bag.rotation.z=.42+.051*q.walk+.057*q.loose;
-  });
-  const clasp=rig.paint(bag).metal;
-  for(const s of sides)clasp.tube(gilt,[[s*.097,.19,-.111,.011],[s*.04,.079,-.151,.019],
-    [s*.081,-.029,-.124,.011],[0,-.166,-.141,.009]],4);
+  greenMantle(rig);
+  collar(rig,0x218738,clover,1.134,false);
+  fenFace(rig,true);
+  sunArmor(rig);
+  rangerHood(rig);
+  fletching(rig);
   ribbon(rig,dungeon);
   rig.before.push(q=>{
     const roll=q.skill==='windstep'?q.spell:0;
@@ -111,9 +115,9 @@ function fen(dungeon) {
     }
     left.elbow.set(.47,-.943,-.429);
     right.elbow.set(-1.134,-.411+.366*focus,-.178);
-    reach(left.hand,mix(.533,-.146,focus)+.177*guard,
-      1.215+.03*q.breath-.095*q.walk+.416*focus+.289*rain+.337*guard-.135*roll+.284*leap,
-      .421+.416*focus-.125*rain-.047*roll+.083*snap,
+    reach(left.hand,mix(.549,-.146,focus)+.177*guard,
+      1.107+.03*q.breath-.095*q.walk+.524*focus+.289*rain+.337*guard-.135*roll+.284*leap,
+      .649+.188*focus-.125*rain-.047*roll+.083*snap,
       .072-.139*q.walk-.16*focus-.238*rain-.4*roll,
       .593-.59*focus,-.773+.432*focus-.464*roll+.244*snap);
     reach(right.hand,-.249-.039*q.walk+.138*focus-.352*roll-.283*guard,
@@ -123,8 +127,8 @@ function fen(dungeon) {
     if (q.triumph) left.hand.position.y+=.581*q.triumph;
   });
   const draw=q=>Math.max(q.draw,q.skill==='windstep'?0:q.spell*ease(.443,.705,q.cast));
-  longbow(rig,0x9f572a,gild,0xffdc7f,0x8cdd69,{draw,string:0xead198});
-  return { ...rig.finish(),height:dungeon?3.318:3.458 };
+  longbow(rig,0x8c3217,gold,light,citron,{draw,string:0xfed65c});
+  return { ...rig.finish(),height:4.013 };
 }
 
 function shell(rig) {
