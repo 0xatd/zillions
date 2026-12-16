@@ -148,6 +148,8 @@ export function environmentMaterial(kind, options = {}) {
   }
   if (control) material.addEventListener('dispose', () => control.dispose());
   material.onBeforeCompile = shader => {
+    // Crown's modeled stonework uses a separate cache key and its own surface.
+    if (kind === 'building' && material.userData.carved) return;
     shader.uniforms.artAtlas = { value: atlas() };
     shader.uniforms.artControl = { value: control || atlas() };
     shader.uniforms.artMapSize = { value: size };

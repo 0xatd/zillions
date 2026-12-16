@@ -2,7 +2,7 @@
 @font-face{font-family:Rajdhani;src:url(assets/fonts/rajdhani-latin-700-normal.woff2);font-weight:700}
 :root{
   color-scheme:dark;--book:Georgia,'Times New Roman',serif;--ui:Rajdhani,system-ui,sans-serif;
-  --ink:#081920;--paper:#fff0d1;--gold:#efcb83;--mint:#86e6c8;--line:#edd2a34a;
+  --ink:#090f2b;--paper:#fff1ce;--gold:#ffcf62;--mint:#6dffd0;--line:#ffc75e66;
   --nav:clamp(58px,8vh,78px);--pad:max(5vw,calc((100vw - 1520px)/2))
 }
 body{background:var(--ink);color:var(--paper);margin:0}
@@ -12,8 +12,8 @@ body{background:var(--ink);color:var(--paper);margin:0}
 #battle-field{display:block}
 body:has(#battle:not([hidden])){overflow:hidden;overscroll-behavior:none}
 #chronicle{font:clamp(16px,1.11vw,19px)/1.5 system-ui,sans-serif;min-height:100dvh;
-  background:radial-gradient(ellipse at 18% 17%,#174449d9,transparent 70%),
-    linear-gradient(115deg,#0c2129df,#040f14f2),url(assets/crown/floor.webp) center/cover}
+  background:radial-gradient(ellipse at 18% 17%,#314589c9,transparent 70%),
+    linear-gradient(115deg,#0d1634e8,#050820f2),url(assets/crown/floor.webp) center/cover}
 #chronicle *,#chronicle *:before{box-sizing:border-box}
 #chronicle .load{align-items:center;height:100dvh;font:clamp(26px,3.4vw,44px) var(--book)}
 button,select,a{touch-action:manipulation}
@@ -24,7 +24,7 @@ button,select,a{touch-action:manipulation}
 #chronicle :is(button,a,select):focus-visible{outline:3px solid var(--mint);outline-offset:4px}
 #chronicle nav{
   display:flex;align-items:center;gap:clamp(20px,2.5vw,46px);height:var(--nav);
-  padding:0 var(--pad);border-bottom:1px solid var(--line);background:#0410158f;font:600 19px var(--ui)
+  padding:0 var(--pad);border-bottom:1px solid var(--line);background:linear-gradient(#121d42cc,#060e2db8);font:600 19px var(--ui)
 }
 #chronicle nav .back{margin-right:auto;letter-spacing:.09em;text-transform:uppercase;font-weight:700;color:var(--gold)}
 #chronicle i{font:1.35em/.5 var(--book);vertical-align:-.04em}
@@ -36,7 +36,7 @@ button,select,a{touch-action:manipulation}
   min-height:calc(100dvh - var(--nav));padding:clamp(26px,5vh,78px) var(--pad);display:grid;
   grid-template-columns:1.14fr 1fr;gap:clamp(40px,6vw,115px);align-items:center
 }
-#chronicle h1{font:normal clamp(42px,4vw,78px)/1.05 var(--book);color:var(--paper);margin:14px 0 26px;outline:0;letter-spacing:-.03em;text-wrap:balance}
+#chronicle h1{font:bold clamp(42px,4vw,78px)/1.05 var(--book);color:var(--paper);margin:14px 0 26px;outline:0;letter-spacing:-.03em;text-wrap:balance}
 #chronicle p{color:#d9e1dc;margin:.65em 0}
 #chronicle .lead{font:clamp(21px,1.63vw,28px)/1.38 var(--book);color:#ffedd0;text-wrap:pretty}
 #chronicle .aside,#chronicle .tip{color:#bbcfcf;font-size:.94em}
@@ -46,28 +46,28 @@ button,select,a{touch-action:manipulation}
 #chronicle strong{font:600 22px/1.15 var(--ui);color:var(--gold)}
 #chronicle b{color:var(--gold);font:700 17px var(--ui)}
 #chronicle.cover{
-  background:linear-gradient(90deg,#031015f5,#06161bc9 31%,#06141b44 57%,transparent 77%),
-    linear-gradient(0deg,#0210138a,transparent 28%),url(assets/crown/cover.webp) 68% center/cover
+  background:linear-gradient(90deg,#030a23ec,#071438c7 27%,#0713360a 55%,transparent 67%),
+    linear-gradient(0deg,#05052387,transparent 28%),url(assets/crown/cover.webp) 66% center/cover
 }
 #chronicle.cover section,#chronicle.saves section{display:flex}
-#chronicle.cover h1{font-size:clamp(72px,min(7.2vw,12.1vh),144px);line-height:.95;text-shadow:0 3px 16px #04111380;margin:24px 0 30px}
+#chronicle.cover h1{font-size:clamp(72px,min(6.3vw,11.7vh),144px);line-height:.95;color:#ffebaa;text-shadow:0 2px #b57025,0 4px 0 #56311b,0 6px 0 #06071a,0 6px 19px #0009;margin:24px 0 30px}
 #chronicle.cover section>div{width:min(40vw,575px)}
-#chronicle .task{margin:clamp(21px,4vh,48px) 0 28px;padding:3px 0 2px 20px;border-left:2px solid var(--gold)}
+#chronicle .task{margin:clamp(21px,4vh,48px) 0 28px;padding:10px 24px 10px 18px;border-left:4px solid var(--gold);background:linear-gradient(90deg,#161d4adc,#0c16449c 76%,transparent)}
 #chronicle .task p,#chronicle .company p,#chronicle .score p{margin:3px 0;font-size:.93em}
 #chronicle .actions{display:flex;align-items:center;gap:18px 24px;margin-top:25px;flex-wrap:wrap}
 #chronicle .actions button,#chronicle .minor{font:700 21px/1.2 var(--ui);padding:14px 23px;border-radius:3px;border:1px solid var(--line)}
 #chronicle .primary{
   position:relative;display:inline-flex;align-items:center;gap:32px;justify-content:space-between;min-width:220px;
   color:#291705;text-shadow:0 1px #fff6ba8c;
-  background:linear-gradient(100deg,#ac692758,transparent 38%,#a1602226),linear-gradient(#ffefbf,#e4b465 76%,#c18a43);
-  border-color:#fff4bb;box-shadow:inset 0 0 0 3px #3d27062b,0 6px 20px #020c1380
+  background:linear-gradient(109deg,#ffae261a,transparent 38%,#ed762624),linear-gradient(#fffac8,#ffd650 48%,#ffbe1b 51%,#ff9717 86%,#c34d0c);
+  border-color:#fff4bb;box-shadow:inset 0 0 0 3px #ffe17377,0 4px #6b370b,0 5px 20px #020317ab
 }
 #chronicle .primary:enabled:hover{color:#291705;filter:brightness(1.13);box-shadow:0 3px 24px #e3a85244}
 #chronicle .primary::after,#chronicle .art>.painting::after,#chronicle .routes .painting::after,#chronicle .load .painting::after{
   content:"";position:absolute;inset:-3px;pointer-events:none;border:1px solid;
   border-image:url(src/crown/command-frame.svg) 25 / 25px
 }
-#chronicle .primary::after{border-image-width:14px;inset:-2px}
+#chronicle .primary::after{border-image-width:16px;inset:-3px}
 #chronicle .art>.painting::before,#chronicle .load div+div::after{
   content:"";display:block;position:absolute;bottom:-15px;left:50%;transform:translateX(-50%);z-index:1;
   width:132px;height:30px;background:url(src/crown/command-crest.svg) center / contain no-repeat
@@ -91,12 +91,12 @@ button,select,a{touch-action:manipulation}
 #chronicle .company>div{flex:1;min-width:min(200px,100%);margin-left:4px}
 #chronicle .company strong span{color:#e1decf}
 #chronicle .decision,#chronicle .rows button{
-  display:block;text-align:left;width:100%;background:linear-gradient(120deg,#1b393dcf,#071517b8);border:1px solid #e8b96c69;box-shadow:inset 0 0 0 2px #09131387;
+  display:block;text-align:left;width:100%;background:linear-gradient(120deg,#30437fcf,#101742e0);border:1px solid #e8b96c69;box-shadow:inset 0 0 0 2px #09131387;
   margin:10px 0;border-radius:3px;padding:16px 18px
 }
 #chronicle .decision p{margin:.32em 0}
 #chronicle .decision b{color:var(--mint)}
-#chronicle :is(.decision,.rows button):enabled:hover,#chronicle .rows .here{background:#30524761;border-color:var(--gold)}
+#chronicle :is(.decision,.rows button):enabled:hover,#chronicle .rows .here{background:#24656888;border-color:var(--gold)}
 #chronicle .rows button{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:16px;font:clamp(18px,1.42vw,24px)/1.26 var(--book)}
 #chronicle .rows em{color:#94c2b6}
 #chronicle .rows button:disabled{opacity:.68;background:none}
@@ -117,7 +117,7 @@ button,select,a{touch-action:manipulation}
   #chronicle nav .home-link,#chronicle nav span{display:none}
   #chronicle section{display:flex;flex-direction:column;align-items:stretch;gap:20px;max-width:590px;margin:auto}
   #chronicle.cover section{padding-top:clamp(160px,30vh,440px);justify-content:flex-end;margin:0}
-  #chronicle.cover{background-image:linear-gradient(0deg,#041419 10%, #031217ed 36%,#031217b8 60%,#03121719 83%),url(assets/crown/cover.webp);background-position:86% 35%}
+  #chronicle.cover{background-image:linear-gradient(0deg,#050923 10%,#050a27f1 39%,#050a27a8 62%,#050a2700 83%),url(assets/crown/cover.webp);background-position:84% top}
   #chronicle.cover section>div{width:100%}
   #chronicle.cover h1{font-size:clamp(49px,14vw,74px);margin:13px 0 18px}
   #chronicle h1{font-size:36px;margin:12px 0}
@@ -152,7 +152,7 @@ button,select,a{touch-action:manipulation}
 #chronicle.fork section{display:flex;justify-content:center}
 #chronicle.fork section>div{max-width:1200px}
 #chronicle .routes{display:grid;grid-template-columns:repeat(2,1fr);gap:26px}
-#chronicle .routes button{text-align:left;padding:14px;border:1px solid var(--line);background:#08181ed4}
+#chronicle .routes button{text-align:left;padding:14px;border:1px solid var(--line);background:#101942db}
 #chronicle .routes button:hover{border-color:var(--gold);background:#173134}
 #chronicle .routes small{margin:22px 6px 7px}
 #chronicle .routes strong{margin:0 6px;font:clamp(24px,2.1vw,34px) var(--book)}
