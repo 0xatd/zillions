@@ -73,7 +73,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   const beats = g.mission.beats || [];
   const starter = gear('thorn');
   const coach = touch ? null : lessons(g,books[0],starter,seenTips);
-  let tips = preference(TIPS,g.difficulty<=1), lesson = '';
+  let tips = preference(TIPS,g.difficulty<=1), lesson = '', lit;
   let subtitles = preference(SUBTITLES), currentLine = null;
   const audio = battleAudio(g,settings,spells[h.key]);
   const reduced = settings.reduceEffects || matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -108,7 +108,8 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     rain:['Press '+label('ability1'),'Aim '+books[0].name+' at a group of foes, then left-click.',powers[0].el],
     move:['Right-click','Move Fen toward the front. He shoots nearby foes.'],
     shop:['Press '+label('build'),'Shop for a '+starter.name+' · '+starter.cost+' gold for +'+starter.damage+' attack.',q('.rc-shop')],
-    locate:['Click the objective','Find the jailer, then right-click to attack.',q('.rc-goal')],
+    lane:['Right-click the minimap','Move to the gold diamond to meet the next wave.',q('.rc-atlas')],
+    locate:['Click the flag above','Find the jailer, then right-click to attack.',q('.rc-goal')],
     key:['Right-click the key','Picking it up heals you and '+g.companion?.name+'.'],
   };
   const introCopy=touch ? 'Tap to move. Tap the first spell, then a foe.' :
@@ -488,14 +489,16 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     const upcoming=!lesson && subtitles && beats.some(b=>b.at>g.time && b.at-g.time<3);
     const next=coach.step(!tips || waiting || panel || input.arm || input.free || tipped || !news.hidden || !speech.hidden || upcoming);
     if (next===lesson) return;
-    cues[lesson]?.[2]?.classList.remove('rc-teaching');
+    lit?.classList.remove('rc-teaching');
     lesson=next;
     cue.hidden=!next;
     if (!next) return;
-    const [action,copy,button]=cues[next];
+    const [action,copy,button]=next==='lane' && !map.offsetWidth ?
+      ['Click the flag above','Find the next wave, then right-click to move.',q('.rc-goal')] : cues[next];
     write(cue.firstElementChild,action);
     write(cue.lastElementChild,copy);
-    button?.classList.add('rc-teaching');
+    lit=button;
+    lit?.classList.add('rc-teaching');
   }
   function update(game,dt) {
     if (signal.aborted) return;

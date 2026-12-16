@@ -47,6 +47,10 @@ test('existing knowledge, story and danger take priority over coaching',()=>{
   const regular=g.focus;
   g.focus={label:'Stop the breach'};
   assert.equal(coach.step(false),'');
+  const foe=g.units.find(u=>u.side===1 && u.lane!==g.lane && !u.hidden);
+  g.focus.x=foe.x;
+  g.focus.z=foe.z;
+  assert.equal(riverLane(g),foe.lane===0?'West breach':'East breach');
   g.focus=regular;
   assert.equal(coach.step(false),'rain');
   assert.equal(coach.step(true),'');
@@ -60,6 +64,17 @@ test('existing knowledge, story and danger take priority over coaching',()=>{
   assert.equal(coach.step(false),'shop');
   coach.used('shop');
   assert.equal(coach.step(false),'');
+});
+
+test('a new lane only needs a cue when Fen is away from the action',()=>{
+  const g=gate(), coach=planning(g,new Set(['move','rain','shop']));
+  advance(g,26);
+  assert.equal(coach.step(false),'lane');
+  assert.ok(order(g,{type:'move',x:g.focus.x,z:g.focus.z}));
+  assert.equal(coach.step(false),'');
+  const nearby=planning(g,new Set(['move','rain','shop']));
+  g.hero.x=g.focus.x;
+  assert.equal(nearby.step(false),'');
 });
 
 test('Lockup guides the first jailer and dropped key only',()=>{

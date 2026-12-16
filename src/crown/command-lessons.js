@@ -1,4 +1,4 @@
-import { riverLane } from './command-banner.js';
+import { breached } from './command-banner.js';
 
 // Brief, optional prompts for Fen's first two battles. Observe successful
 // orders and the mission clock only. Nothing here belongs to the simulation.
@@ -20,7 +20,10 @@ export function lessons(g, spell, starter, seen = new Set()) {
   function observe() {
     while (cursor < g.log.length) {
       const [, cmd] = g.log[cursor++];
-      if (cmd.type === 'move' || cmd.type === 'attack') used('move');
+      if (cmd.type === 'move' || cmd.type === 'attack') {
+        used('move');
+        if (current === 'lane') clear();
+      }
       if (cmd.type === 'cast' && cmd.slot === 0) used('rain');
       if (cmd.type === 'buy') used('shop');
     }
@@ -35,6 +38,8 @@ export function lessons(g, spell, starter, seen = new Set()) {
             Math.hypot(h.x - u.x, h.z - u.z) <= spell.range + spell.radius / 2);
       case 'move':
         return g.time >= 2 && g.time < 35 && !h.moving;
+      case 'lane':
+        return g.wave > 1 && !h.moving && Math.abs(h.x - g.focus.x) > 10;
       case 'shop':
         return g.time > 3 && !h.items.length && h.gold >= starter.cost && !h.moving;
       case 'locate':
@@ -45,12 +50,12 @@ export function lessons(g, spell, starter, seen = new Set()) {
     }
   }
 
-  const order = gate ? ['rain','move','shop'] : ['key','locate','shop'];
+  const order = gate ? ['rain','move','lane','shop'] : ['key','locate','shop'];
   function step(busy) {
     observe();
     const danger = h.hp < h.maxHp * .4 || h.hitAt + 1.5 > g.time ||
       g.zones.some(z => z.side === 1 && Math.hypot(h.x-z.x,h.z-z.z) <= z.r + 1) ||
-      (gate && (g.keep.hp < g.keep.maxHp * .35 || !riverLane(g)));
+      (gate && (g.keep.hp < g.keep.maxHp * .35 || breached(g)));
     if (busy || danger || g.outcome) return clear();
     if (current) return g.time < until && applicable(current) ? current : clear();
     if (g.time < next) return '';

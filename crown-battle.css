@@ -79,7 +79,7 @@
 .rc-keep i,.rc-keep s {display:block;height:4px;border-radius:2px}
 .rc-keep i {margin-top:4px;background:var(--ink);overflow:hidden}
 .rc-keep s {background:var(--health)}
-.rc-danger.rc-keep b {color:#ff926f}
+.rc-danger.rc-keep b,.rc-goal strong.rc-breach {color:#ff926f}
 .rc-danger.rc-keep s,.rc-wounded .rc-health i {background:linear-gradient(#ffb146,#ed4121 44%,#b41732 45%,#8e0d26)}
 .rc-wounded .rc-hero .rc-face,.rc-danger.rc-keep.rc-panel {border-color:#ff9166}
 .rc-guards {border-left:1px solid #97a4e073;padding-left:.7em;color:var(--faint);font-size:.92em}
@@ -157,9 +157,11 @@
 .rc-lesson {padding:9px 15px;pointer-events:none;text-shadow:0 1px 2px #000}
 .rc-lesson strong {white-space:nowrap;border-right:var(--edge);padding-right:12px}
 .rc-large .rc-lesson {font-size:18px}
-.rc-teaching.rc-power i,.rc-teaching.rc-shop,.rc-teaching.rc-goal {
+.rc-teaching.rc-power i,.rc-teaching.rc-shop,.rc-teaching.rc-goal,.rc-teaching.rc-atlas {
   outline:2px solid var(--jade); outline-offset:3px;
 }
+.rc-teaching.rc-goal,.rc-teaching.rc-atlas {outline-offset:6px}
+.rc-teaching.rc-goal svg {color:var(--jade)}
 .rc-hud .rc-aim {pointer-events:none}
 .rc-aiming .rc-head :is(.rc-goal,.rc-ally,.rc-keep,.rc-time) {pointer-events:none;opacity:.42}
 .rc-aim button,.rc-shop-head [data-close] {width:34px;height:34px;border:1px solid #8292cd;display:grid;place-items:center}

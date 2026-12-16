@@ -24,7 +24,7 @@ const g = window.game = delve ? createBattle({
 },{
   companion:'vesper',powers:['gale','pierce'],carry:{level:4,xp:0,gold:200,items:['boots']},
 }) : createBattle({
-  id:1,title:'QA',kind:'hold',duration:270,objective:'Defend the Keep.',
+  id:1,title:'QA',kind:'hold',room:'gate',duration:270,objective:'Defend the Keep.',
   beats:[{at:.05,speaker:'Fen',line:'The first wagon is ready.'}],
 });
 const scene = {
@@ -263,6 +263,29 @@ try {
       assert.equal(sound.reply.length,4);
       assert.ok(sound.reply.every(e=>e.peak>.01 && e.peak<1));
       assert.deepEqual(sound.reply.slice(1).map(e=>Math.round((e.at-sound.reply[1].at)*1000)),[0,300,650]);
+    }
+    if (!touch) {
+      await p.goto(server.url+'/qa-controls');
+      await p.focus('.rc-shop');
+      await press('Enter');
+      assert.ok(await p.isVisible('[data-trade]'),'Enter honors the focused control');
+      assert.ok((await frame(1)).paused);
+      await p.reload();
+      await p.waitForSelector('.rc-intro');
+      await press('Enter');
+      assert.ok(!(await frame(1)).paused,'Enter on Take command starts play');
+      assert.ok(await p.isVisible('.rc-speech'));
+      assert.ok(await p.isHidden('.rc-lesson'),'dialogue owns the lower display');
+      await press('Escape');
+      await activate('[data-option="tips"]');
+      assert.equal(await p.getAttribute('[data-option="tips"]','aria-checked'),'false');
+      await p.reload();
+      await p.waitForSelector('.rc-intro');
+      await press('Enter');
+      await frame(5);
+      assert.ok(await p.isHidden('.rc-lesson'),'opt-out survives reload');
+      await press('Escape');
+      assert.equal(await p.getAttribute('[data-option="tips"]','aria-checked'),'false');
     }
     await p.close();
   }

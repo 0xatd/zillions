@@ -82,18 +82,27 @@ function roomStatus(g,q) {
   };
 }
 
-const lanes = new Map([['West gate','West lane'],['Center gate','Center lane'],['East gate','East lane']]);
-export const riverLane = g => g.mission.room === 'gate' && lanes.get(g.focus?.label);
+const sides = ['West','Center','East'];
+export const breached = g => g.mission.room === 'gate' && g.focus?.label === 'Stop the breach';
+
+export function riverLane(g) {
+  if (g.mission.room !== 'gate') return;
+  if (!breached(g)) return sides[g.lane]+' lane';
+  // The most urgent enemy can be from a different lane than the incoming wave.
+  const threat=g.units.find(u=>u.side===1 && u.hp && !u.hidden && u.x===g.focus.x && u.z===g.focus.z);
+  return threat && sides[threat.lane] ? sides[threat.lane]+' breach' : g.focus.label;
+}
 
 export function bindBanner(g,q,delve) {
   const goal=q('.rc-goal strong'), progress=q('.rc-goal b'), hint=q('.rc-hint');
   const status=delve ? roomStatus(g,q) : fieldStatus(g,q);
-  const wide = g.mission.room === 'gate' && matchMedia('(min-width:851px)');
+  const river=g.mission.room==='gate', wide=matchMedia('(min-width:851px)');
   return tracking => {
     write(goal,riverLane(g) || g.focus?.label || g.mission.title);
-    write(progress,wide.matches
+    goal.classList.toggle('rc-breach',breached(g));
+    write(progress,river && wide.matches
       ? g.count+'/'+g.total+' people safe' : g.progress);
-    write(hint,g.hint);
+    write(hint,river && !breached(g) ? 'Move between lanes until the last wagon leaves.' : g.hint);
     status(tracking);
   };
 }
