@@ -1,0 +1,160 @@
+/* The Underkeep shares Highmere's framed controls and illustrated deck.
+   The battlefield remains interactive behind both information panels. */
+#arena {touch-action:none;user-select:none}
+#hud {position:absolute;inset:0;z-index:3;pointer-events:none}
+.uk-hud {
+  --ui:'Rajdhani',sans-serif;
+  --ally:#81ffda;
+  --rival:#ff938b;
+  --rim:19px;
+}
+.uk-hud .rc-head {grid-template-columns:1fr minmax(320px,auto) 1fr;gap:14px}
+.uk-hud .rc-goal {max-width:clamp(380px,36vw,560px);min-width:345px}
+.uk-hud .rc-hint {display:block;font-size:16px}
+.uk-hud .rc-news {top:calc(var(--top) + 87px)}
+.uk-hud .rc-ally-info {width:110px}
+.uk-hud .rc-ally-info strong {color:var(--ally)}
+.uk-hud .rc-ally-info b {font-size:14px}
+.uk-hud .rc-autocast {font-size:14px}
+.uk-team,.uk-hud .rc-tools {display:flex;align-items:center;gap:14px}
+.uk-hud .uk-call {
+  display:grid;justify-items:center;align-content:center;width:54px;height:54px;
+  background:var(--inlay);font-size:14px;gap:3px;
+}
+.uk-call svg,.uk-ping svg {color:var(--ally)}
+.uk-hud .uk-ping {
+  display:flex;align-items:center;gap:7px;position:absolute;left:var(--side);
+  top:calc(var(--top) + 75px);background:#102841f7;
+  border:1px solid var(--ally);box-shadow:var(--metal);padding:8px 16px;
+}
+.uk-hud .uk-bank {display:flex;align-items:center;gap:12px;min-height:52px;padding:7px 13px}
+.uk-bank>span:first-child {display:flex;gap:6px;align-items:center}
+.uk-race {white-space:pre}
+.uk-clock {font-size:19px;color:var(--sun);border-left:var(--edge);padding-left:12px}
+.uk-hud .rc-aim button {pointer-events:auto}
+.uk-hud.rc-aiming .uk-call {color:var(--ally)}
+@media(min-width:1041px) and (max-width:1420px) {
+  .uk-hud .rc-lower {left:calc(50% + 27px)}
+}
+.uk-hud .rc-deck {--tile:clamp(53px,4.7vw,73px);gap:13px}
+.uk-hud .rc-power small {font-size:13px;display:flex;justify-content:center;letter-spacing:-.02em}
+.uk-hud .rc-powers {gap:11px}
+.uk-hud .rc-power:first-child {margin-left:4px}
+.uk-hud .rc-pack {gap:6px}
+.uk-hud .rc-tooltip {max-width:min(310px,90vw);z-index:5;pointer-events:none}
+.uk-hud .rc-tooltip small {white-space:pre-line}
+.uk-hud .rc-atlas {width:clamp(148px,14.7vw,216px)}
+.uk-hud .rc-lesson {text-wrap:balance}
+.uk-hud .rc-shop[aria-expanded="true"],.uk-hud .uk-bank[aria-expanded="true"] {outline:2px solid var(--sun);outline-offset:3px}
+.uk-hud .rc-enamel {
+  --spell-tone:#ffb931;--spell-light:#fffaba;--spell-edge:#37120d;--spell-glow:#c96512;
+}
+.uk-hud .uk-ruby {--spell-tone:#ff6742;--spell-light:#ffe483;--spell-edge:#520f2f;--spell-glow:#c21c42}
+.uk-hud .uk-jade {--spell-tone:#39efc5;--spell-light:#e8ffbb;--spell-edge:#00322a;--spell-glow:#138778}
+.uk-hud .uk-sky {--spell-tone:#58bcff;--spell-light:#e9ffff;--spell-edge:#10224f;--spell-glow:#1669b2}
+.uk-hud .uk-violet {--spell-tone:#bc88ff;--spell-light:#ffedff;--spell-edge:#300d5a;--spell-glow:#6b36b5}
+.uk-hud .uk-plum {--spell-tone:#ff74bc;--spell-light:#fff5ac;--spell-edge:#501336;--spell-glow:#bf1549}
+
+.uk-hud .uk-panel {
+  pointer-events:auto;position:absolute;top:calc(var(--top) + 78px);right:var(--side);
+  max-height:calc(100dvh - var(--top) - var(--base) - 204px);
+  width:min(390px,35vw);display:flex;flex-direction:column;gap:12px;z-index:2;
+  --rim:24px;padding:17px;
+}
+.uk-panel header,.uk-panel header strong {display:flex;align-items:center;gap:8px}
+.uk-panel header>:first-child {margin-right:auto}
+.uk-panel header strong {color:var(--sun);font-size:20px}
+.uk-panel h2 {font:normal 24px/1.06 var(--serif);color:var(--pale);margin:0}
+.uk-panel h3 {font:normal 19px/1.16 var(--serif);margin:0 0 8px}
+.uk-panel [data-close] {width:32px;height:32px;display:grid;place-items:center;background:var(--enamel);border:var(--edge)}
+.uk-panel header span,.uk-panel small,.uk-scores>p {color:var(--faint);font-size:14px}
+.uk-panel>small {text-align:center}
+.uk-hud .uk-stock,.uk-roster {overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#798ac6 #161436}
+.uk-stock {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:3px}
+.uk-stock button:last-child:nth-child(odd) {grid-column:1/-1}
+.uk-stock .rc-tile {width:34px;height:34px;flex:none}
+.uk-stock button {
+  display:flex;align-items:center;gap:7px;min-height:44px;padding:4px;text-align:left;
+  background:var(--enamel);border:1px solid #51608d;box-shadow:var(--bevel);font-size:15px;
+}
+.uk-stock button[aria-pressed="true"] {border-color:var(--sun);background:#464776}
+.uk-stock b {display:block;font-size:14px;color:var(--faint)}
+.uk-stock .uk-affordable b {color:var(--sun)}
+.uk-info {border-top:var(--edge);padding-top:10px}
+.uk-info strong {color:var(--sun);font-size:17px}
+.uk-info p,.uk-scores>p {margin:4px 0 0}
+.uk-info span {color:var(--ally);font-size:14px}
+.uk-hud [data-trade]:disabled {
+  background:var(--enamel);border:var(--edge);box-shadow:var(--bevel);
+  opacity:1;filter:none;color:var(--faint);text-shadow:none;
+}
+.uk-roster {display:grid;gap:19px}
+.uk-us h3 {color:var(--ally)}
+.uk-them h3 {color:var(--rival)}
+.uk-score {display:grid;grid-template-columns:1fr 22% 14% 14%;align-items:center;text-align:center;padding:9px 0;border-top:var(--edge)}
+.uk-score>span:first-child {display:flex;align-items:center;gap:11px;text-align:left}
+.uk-score .rc-face {width:36px;margin-left:4px}
+.uk-score small {display:block}
+.uk-score:first-of-type {color:var(--faint);font-size:14px;padding:5px 0}
+.uk-hud.rc-large .rc-goal .rc-hint,.uk-hud.rc-large .uk-info p,.uk-hud.rc-large .rc-tooltip {font-size:18px}
+.uk-hud.rc-large .rc-power small {font-size:14px}
+.uk-hud.rc-contrast .uk-stock button {border-color:#dce2ff;color:white}
+.uk-hud.rc-contrast .uk-stock button[aria-pressed="true"] {border-color:yellow;background:#482c1d}
+
+@media(max-width:1290px) {
+  .uk-hud .rc-power small {font-size:12px}
+  .uk-hud .rc-deck {gap:11px}
+  .uk-hud .rc-powers {gap:9px}
+  .uk-hud .rc-hero .rc-face {width:calc(var(--tile) + 18px)}
+  .uk-hud .rc-atlas {width:clamp(137px,18vw - 45px,184px)}
+}
+@media(max-width:1180px) {
+  .uk-hud .rc-head {gap:7px}
+  .uk-hud .rc-goal {max-width:38vw;padding-left:12px;padding-right:12px}
+  .uk-hud .rc-ally-info {width:88px}
+  .uk-hud .rc-ally-face {width:40px}
+  .uk-hud .rc-deck {--tile:51px;gap:9px;padding:10px}
+  .uk-hud .rc-shop {padding:5px}
+  .uk-hud .rc-pack {gap:4px}
+  .uk-hud .rc-vitals {width:118px}
+  .uk-hud .rc-hero {gap:9px}
+  .uk-hud .rc-power small {font-size:11px}
+  .uk-hud .uk-panel {width:352px}
+}
+@media(max-width:1040px) {
+  .uk-hud .rc-lower {left:55%}
+  .uk-hud .rc-goal {min-width:0}
+  .uk-hud .uk-bank {gap:7px;padding:6px;font-size:14px}
+}
+@media(max-height:800px) {
+  .uk-hud .uk-panel {gap:8px;padding:13px}
+  .uk-stock button {min-height:34px;font-size:14px;padding:1px 4px}
+  .uk-stock .rc-tile {width:31px;height:31px}
+  .uk-stock {gap:3px}
+  .uk-hud .uk-stock b {font-size:13px}
+  .uk-panel h2 {font-size:21px}
+  .uk-hud .uk-info {padding-top:6px;font-size:15px}
+  .uk-hud .uk-info span {font-size:13px}
+  .uk-hud [data-trade] {padding:.5em .8em}
+}
+@media(max-width:1120px) {
+  .uk-hud .uk-panel {top:calc(var(--top) + 98px)}
+  .uk-hud .rc-news {top:calc(var(--top) + 94px)}
+  .uk-hud .uk-panel>small {display:none}
+}
+@media(max-height:690px) {
+  .uk-hud .uk-panel {top:72px;max-height:calc(100dvh - 190px)}
+  .uk-panel>small {display:none}
+}
+@media(max-width:950px) {
+  .uk-hud .rc-lower {left:50%}
+  .uk-hud .uk-bank>span svg {display:none}
+  .uk-hud .uk-bank {display:grid;gap:2px}
+  .uk-clock {border:0;padding:0;font-size:16px}
+  .uk-hud .rc-hero .rc-face {width:51px}
+  .uk-hud .rc-powers {gap:5px}
+  .uk-hud .rc-deck {--tile:43px;gap:7px}
+  .uk-hud .rc-power small {display:none}
+  .uk-hud .rc-goal .rc-hint {font-size:14px}
+  .uk-hud .uk-call {width:41px}
+}
