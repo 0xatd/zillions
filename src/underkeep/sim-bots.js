@@ -203,6 +203,6 @@ export function botTick(g,h,order) {
     submit({type:'dodge',x:plan.to.x,z:plan.to.z});
   }
   const stop=plan.escort ? 3 : plan.to.spawnIn!==undefined ? 2 : .7;
-  if (dist(h,plan.to)<=stop) submit({type:'stop'});
+  if (dist(h,plan.to)<=stop) submit({type:'hold'});
   else submit({type:'move',x:plan.to.x,z:plan.to.z});
 }
