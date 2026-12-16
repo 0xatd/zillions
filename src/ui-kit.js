@@ -100,10 +100,10 @@ export function openConfirm(host, { title, copy, confirm, cancel, danger = false
 export function menuFocus(list, direction, gamepad = false) {
   if (!list) return;
   const selector = list.matches('.title-screen')
-    ? '.title-siege button:enabled:not([hidden]):not([hidden] *), .title-tools button:enabled:not([hidden])'
+    ? '#a-home, #a-story, .title-siege button:enabled, .title-tools button:enabled'
       + (gamepad ? ', .title-siege select:enabled' : '')
     : 'button:not(:disabled):not(.soon)';
-  const items = [...list.querySelectorAll(selector)];
+  const items = [...list.querySelectorAll(selector)].filter(el => el.getClientRects().length);
   if (!items.length) return;
   const current = items.findIndex((button) => button.classList.contains('is-focus'));
   const next = current < 0 ? 0 : (current + direction + items.length) % items.length;

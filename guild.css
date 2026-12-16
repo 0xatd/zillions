@@ -1,0 +1,248 @@
+/* Shared palette for the menus around the Hall and The Last Door. */
+:root {
+  --guild-slate:linear-gradient(135deg,#202f61fa,#0b1334fa 72%);
+  --guild-gold:#ffcf62;
+  --guild-mint:#75ffcd;
+  --guild-blue:linear-gradient(#29487e,#1a2959);
+  --guild-button:linear-gradient(#fff4b0,#ffcd43 48%,#ffbe22 51%,#ee840c);
+  --guild-line:#576094;
+  --guild-frame:url(src/crown/command-frame.svg) 25 / 22px;
+}
+
+/* Place the backstage screens at the same depth over the valley. */
+#ui :is(#screen-settings,#screen-credits,#screen-daily,#screen-share) {
+  box-sizing:border-box;
+  padding:clamp(70px,10vh,116px) 5vw 44px;
+  overflow:auto;
+  color:#f7eedc;
+  pointer-events:auto;
+  background:linear-gradient(122deg,#040a2bb8,#080f30df 54%,#05082be0),
+    url(assets/menu/briarford.webp) center/cover;
+}
+#ui :is(#screen-settings,#screen-credits,#screen-daily,#screen-share) > * {
+  width:min(100%,var(--menu-width,660px));
+  box-sizing:border-box;
+  margin-inline:auto;
+}
+#screen-settings { --menu-width:944px }
+#ui :is(#screen-settings,#screen-credits,#screen-daily,#screen-share) .setuphead {
+  display:flex;
+  align-items:center;
+  gap:20px;
+  padding:0;
+  margin-block:0 20px;
+}
+#ui :is(#screen-settings,#screen-credits,#screen-daily,#screen-share) .setuphead h2,
+#screen-account #account-card h2 {
+  font:700 clamp(28px,2.65vw,42px)/1.12 Georgia,serif;
+  color:#ffecb5;
+  letter-spacing:-.025em;
+  text-shadow:0 2px #573317,0 4px 10px #0009;
+}
+#ui :is(#screen-settings,#screen-credits,#screen-daily,#screen-share) .setuphead h2 {margin:0}
+#ui :is(#screen-settings,#screen-credits,#screen-daily,#screen-share) .setuphead .tbtn,
+#ui #account-close {
+  background:var(--guild-blue);
+  border:1px solid #bd9c5b;
+  border-radius:4px;
+  min-height:38px;
+  padding:6px 17px;
+  color:#ffeab6;
+  font:700 17px/1.2 var(--font-display);
+}
+#ui :is(#screen-settings,#screen-credits,#screen-daily,#screen-share) .setuphead .tbtn::before {
+  content:"‹";margin-right:8px;font:22px/0 Georgia,serif;
+}
+#ui :is(#screen-settings,#screen-credits,#screen-daily,#screen-share) button:enabled:hover,
+#ui #account-close:hover {filter:brightness(1.24)}
+#ui :is(#screen-settings,#screen-credits,#screen-daily,#screen-share) :is(button,a,input):focus-visible,
+#screen-account #account-card :focus-visible {outline:2px solid var(--guild-mint);outline-offset:2px}
+
+#screen-settings .settingspane,
+#screen-credits .credits-page,
+#screen-daily #daily-brief,
+#screen-share .share-card,
+#screen-account #account-card {
+  border:2px solid #c5974f;
+  border-image:var(--guild-frame);
+  background:var(--guild-slate);
+  color:#f4eedf;
+  box-shadow:0 16px 46px #03032266;
+}
+#screen-settings .settingsgrid {align-items:start;gap:18px;margin-block:0}
+#screen-settings .settingspane {padding:clamp(20px,2.2vw,32px)}
+#screen-settings .settingstabs {gap:8px}
+#screen-settings .stab {
+  font:700 18px/1.2 var(--font-display);
+  background:linear-gradient(120deg,#151e49f5,#101439ed);
+  border:1px solid var(--guild-line);
+  border-radius:4px;
+  color:#d4e2fc;
+}
+#screen-settings :is(.stab.sel,.diffbtn.sel) {
+  background:var(--guild-blue);
+  border-color:#ffc653;
+  box-shadow:inset 3px 0 var(--guild-gold);
+  color:#ffdc81;
+}
+#screen-settings .setpane {gap:12px}
+#screen-settings .setrow > span:first-child {flex-basis:165px;color:#f5ebd7}
+#screen-settings .setrow b {color:var(--guild-gold);font:700 17px var(--font-display)}
+#screen-settings .sethint {color:#c4ceec;font:14px/1.45 system-ui}
+#screen-settings .setrow input[type=range] {accent-color:var(--guild-gold)}
+#screen-settings .setrow input[type=checkbox]:checked {background:#462f36;border-color:var(--guild-gold)}
+
+#screen-daily #daily-brief,#screen-share .share-card {padding:24px 28px}
+#screen-daily #daily-board {background:#0d1635fa;border-color:var(--guild-line);color:#dbe6fb}
+#screen-daily #daily-play,#account-card .menubtn.primary {
+  background:var(--guild-button);
+  font:700 21px/1.2 var(--font-display);
+  letter-spacing:normal;
+  color:#2c1605;
+  text-shadow:0 1px #fff8ba70;
+  border:1px solid #ffda88;
+  border-radius:4px;
+  box-shadow:0 3px #854210,0 4px 14px #0509258c;
+}
+#screen-account #account-card {box-shadow:0 0 0 125vmax #03071bbd,0 12px 80px #020414}
+#account-card .login-heading > span {color:var(--guild-mint)}
+#screen-credits .credits-page {text-align:center;padding:34px 36px 42px}
+#screen-credits h3 {
+  font:700 clamp(34px,4vw,56px)/1.1 Georgia,serif;
+  color:#ffebac;text-shadow:0 2px #8b4916,0 4px #040521;
+  letter-spacing:.05em;text-transform:uppercase;margin:0 0 10px;
+}
+#screen-credits h3::before {
+  display:block;content:"";height:38px;margin-bottom:13px;
+  background:url(src/crown/command-crest.svg) center/contain no-repeat;
+}
+#screen-credits h4 {
+  font:700 16px var(--font-display);letter-spacing:.14em;
+  text-transform:uppercase;color:var(--guild-mint);margin:26px auto 6px;
+}
+#screen-credits p {color:#f0ead9;font:16px/1.5 system-ui;margin:0 auto;max-width:46ch}
+#ui:has(#overlay:not(.hidden)) > #social-entry #social-toggle {
+  background:var(--guild-blue);
+  border-color:#c59a58;
+  color:#ffeaaf;
+}
+@media(max-width:700px) {
+  #screen-settings .setrow > span:first-child {flex-basis:auto}
+  #screen-account #account-card h2 {font-size:24px}
+}
+
+/* The landing screen offers one story. Team setup belongs to Battles. */
+#screen-account.story-home :is(.title-identity,.title-siege,#a-daily,#a-classic,#nav-armory),
+#screen-account:not(.story-home) :is(.title-campaign,#a-battles,#a-play small),
+#screen-setup.briarford-room #setup-controls :is(.field-label,#levelrow) {display:none}
+#screen-account #a-home {
+  pointer-events:auto;
+  color:#ffe6ad;
+  border:1px solid #e8b560;
+  border-radius:4px;
+  background:var(--guild-slate);
+  font:700 18px var(--font-display);
+  padding:9px 20px;
+  cursor:pointer;
+}
+#screen-account.title-screen.story-home {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:safe center;
+  gap:clamp(16px,3vh,34px);
+  padding:58px 0 40px max(7.6vw,calc((100vw - 1700px)/2));
+  overflow:auto;
+  background:linear-gradient(90deg,#060929f7,#091437cc 29%,#07103944 50%,transparent 66%),
+    linear-gradient(0deg,#070d2eaa,transparent 24%),url(assets/crown/cover.webp) 65% center/cover;
+}
+#screen-account.story-home :is(.title-campaign,.title-tools) {
+  box-sizing:border-box;
+  width:min(40vw,615px);
+  text-align:left;
+  color:#fff4dc;
+  pointer-events:auto;
+}
+#screen-account .story-kicker {
+  display:flex;align-items:center;gap:15px;
+  color:#ffe299;letter-spacing:.24em;text-transform:uppercase;
+  font:700 clamp(18px,1.65vw,29px) Georgia,serif;
+  text-shadow:0 2px 6px #0009;
+}
+.story-kicker svg{width:1.42em;fill:none;stroke:#ffcf62;stroke-width:2}
+.story-kicker::after {
+  content:'';height:1px;width:21%;
+  background:linear-gradient(90deg,#ffcf62aa,transparent)
+}
+#screen-account .title-campaign h1 {
+  font:700 clamp(42px,5.1vw,86px)/1.07 Georgia,serif;
+  letter-spacing:-.045em;
+  margin:clamp(15px,2.5vh,24px) 0 0;
+  color:#fff1c3;
+  text-shadow:0 2px #b26818,0 4px #69370d,0 6px #191033,0 9px 16px #050c14;
+}
+#screen-account .title-campaign p {
+  max-width:25em;
+  margin:clamp(16px,2.6vh,32px) 0 clamp(23px,4.8vh,56px);
+  font:clamp(19px,1.58vw,27px)/1.42 Georgia,serif;
+  color:#fff3dd;
+  text-wrap:pretty;
+  text-shadow:0 2px 6px #030423;
+}
+#screen-account #a-story {
+  display:grid;
+  grid-template-columns:auto 1fr;
+  align-items:center;
+  width:100%;box-sizing:border-box;
+  padding:clamp(14px,2vh,22px) 5%;
+  border:1px solid #ffd264;border-image:var(--guild-frame);
+  background:var(--guild-button);
+  color:#2b140a;text-decoration:none;
+  box-shadow:0 8px 23px #08081e9c;
+  text-shadow:0 1px #fff8;
+  border-radius:5px;
+}
+#a-story b {font:700 clamp(25px,2.2vw,37px)/1.18 var(--font-display)}
+#a-story small {grid-column:1;font:600 clamp(16px,1.23vw,21px)/1.2 var(--font-display)}
+#a-story i {grid-area:1/2/3;justify-self:end;font:42px/1 Georgia,serif}
+#screen-account.story-home .title-library {
+  display:grid;grid-template-columns:1fr 1fr;gap:14px;
+  padding-bottom:clamp(21px,4vh,46px);margin-bottom:10px;width:100%;
+}
+#screen-account.story-home .title-library :is(button,#a-play) {
+  border:1px solid #c7a05e;
+  background:var(--guild-slate);
+  padding:14px 8%;
+  text-align:left;
+  font:700 clamp(18px,1.52vw,26px)/1.25 var(--font-display);
+  border-radius:4px;
+}
+#screen-account.story-home .title-library small {
+  display:block;color:#bde6ee;
+  font:600 clamp(15px,1.12vw,18px)/1.25 var(--font-display);
+}
+#screen-account.story-home :is(#a-story,.title-library button):hover,
+#screen-account #a-home:hover {filter:brightness(1.12)}
+#screen-account :is(#a-home,#a-story,.title-library button):focus-visible {
+  outline:3px solid var(--guild-mint);outline-offset:4px
+}
+#screen-account.story-home .menu-list {display:flex;justify-content:flex-start;gap:2.3vw}
+#screen-account.story-home .title-status {font-size:14px}
+@media(max-width:1050px) {
+  #screen-account.story-home :is(.title-campaign,.title-tools){width:min(490px,56vw)}
+  #screen-account.title-screen.story-home{padding-left:5vw}
+}
+@media(max-width:690px) {
+  #screen-account.story-home :is(.title-campaign,.title-tools){width:90vw}
+  #screen-account.title-screen.story-home{background-position:78% center;background-blend-mode:normal,multiply,normal}
+  #screen-account .title-campaign p{background:#05092788;padding:8px}
+  #screen-account.story-home .menu-list{gap:16px}
+}
+@media(max-height:680px) {
+  #screen-account.title-screen.story-home{gap:10px;padding-block:55px 15px}
+  #screen-account .title-campaign h1{margin-top:8px}
+  #screen-account .title-campaign p{font-size:17px;margin:10px 0 15px}
+  #screen-account.story-home .title-library{padding-bottom:12px}
+  #screen-account.story-home .title-library button{padding-block:8px}
+  #screen-account #a-story{padding-block:9px}
+}

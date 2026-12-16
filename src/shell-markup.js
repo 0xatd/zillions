@@ -173,11 +173,16 @@ export function shellMarkup() {
       <div id="screen-account" class="shell-screen title-screen">
         <header class="title-identity">
           <span>HERO BATTLES &nbsp; / &nbsp; 1–4 PLAYERS</span><h1>ZILLIONS</h1>
-          <a id="a-story" href="crown.html">
-            <svg viewBox="0 0 34 32" aria-hidden="true"><path d="M6 23h22l3-17-8 9-6-12-6 12-8-9 3 17Zm0 4h22M17 13v6"/></svg>
-            <b>The Last Door</b><small>Play Fen’s story</small><i aria-hidden="true">›</i>
-          </a>
+          <button type="button" id="a-home">‹ &nbsp; Main menu</button>
         </header>
+        <section class="title-campaign" aria-label="Solo campaign">
+          <div class="story-kicker"><svg viewBox="0 0 34 32" aria-hidden="true"><path d="M6 23h22l3-17-8 9-6-12-6 12-8-9 3 17Zm0 4h22M17 13v6"/></svg>Zillions</div>
+          <h1>The Last Door</h1>
+          <p id="a-synopsis">You’re Fen, the ranger on the wall. Get the last nine wagons out of Highmere. Then go back for the people you left behind.</p>
+          <a id="a-story" href="crown.html">
+            <b>Begin campaign</b><small>Solo · 6 missions</small><i aria-hidden="true">›</i>
+          </a>
+        </section>
         <section class="title-siege" aria-labelledby="a-siege-title">
           <button type="button" id="a-front" hidden>‹ Back to Conquest</button>
           <span class="title-map" id="a-format">CONQUEST &nbsp; / &nbsp; 2 VS 2 &nbsp; / &nbsp; ~5 MIN</span>
@@ -228,7 +233,8 @@ export function shellMarkup() {
           <button type="button" id="a-continue" hidden>Continue</button>
           <button type="button" class="menu-soon" id="a-world" disabled><span>Overworld</span><small>Coming soon</small></button>
           <nav class="title-library" aria-label="Other ways to play">
-            <button type="button" id="a-play">Custom Games</button>
+            <button type="button" id="a-battles">Battles<small>2v2 · Friends or bots</small></button>
+            <button type="button" id="a-play">Custom Games<small>Browse all scenarios</small></button>
             <button type="button" id="a-daily">Daily Siege</button>
             <button type="button" id="a-classic">Iron Rain</button>
           </nav>
@@ -491,7 +497,17 @@ export function shellMarkup() {
         <div id="screen-lobby" class="hidden"></div>
       </div>
 
-      <div id="screen-credits" class="shell-screen hidden"><div class="setuphead"><button class="tbtn info-back" type="button">Back</button><h2>Credits</h2></div><div class="howto stats glass"><b>ZILLIONS</b><br>Created by 0xatd and the Taborlin agent crew.<br><br>Impact sounds by Kenney (kenney.nl), dedicated to the public domain under CC0.<br><br>Menu type is Rajdhani by the Indian Type Foundry, under the SIL Open Font License.<br><br>Humanity has one city left. The dead have every world.</div></div>
+      <div id="screen-credits" class="shell-screen hidden">
+        <div class="setuphead"><button class="tbtn info-back" type="button">Back</button><h2>Credits</h2></div>
+        <section class="credits-page">
+          <h3>Zillions</h3>
+          <p>Created by 0xatd and the Taborlin agent crew.</p>
+          <h4>Sound</h4>
+          <p>Impact sounds by Kenney (kenney.nl), dedicated to the public domain under CC0.</p>
+          <h4>Type</h4>
+          <p>Menus use Rajdhani by the Indian Type Foundry, under the SIL Open Font License.</p>
+        </section>
+      </div>
 
       <div id="screen-share" class="shell-screen hidden">
         <div class="setuphead"><button class="tbtn" id="share-back" type="button">Back</button><h2 id="share-title">Join a siege</h2></div>

@@ -49,10 +49,8 @@ import { spellEmblem } from './spell-emblems.js';
 import { combatTarget, spellManaCost } from './hero-spells.js';
 import { heroAbilities, heroAbilityEntries, heroAbilityUnlocked, abilityRequiredLevel, abilityCooldown } from './hero-abilities.js';
 import { CHAPTER_CULTURES, recruitmentAllowed, CHAPTER_ROSTER_LIMIT, CHAPTER_LEADERS, CHAPTER_COLORS, CHAPTER_EMBLEMS, chapterIdentity, chapterFounder, chapterCities, conquestCount, leaderAvailable, leaderRecord } from './chapter.js';
-// DOM HUD and menus. The outer shell is multiplayer-first: Play Online leads
-// to the lobby, while Play Solo contains Story Campaign and Survival. Both
-// paths reuse the same battle setup screen. In-game, the compact action bar
-// owns hero state, abilities, building actions, and army stance.
+// The story has its own save slots and battle UI. Battles and Custom
+// Games use the shared team, room and scenario controls below.
 import {
   PLOT_KINDS, DIFFICULTY, LEVELS, CUSTOM_LEVELS, levelById, isGalaxyLevel, ITEMS, itemInfo, itemMods, PACK_SLOTS,
   HEROES, HERO_MAX_LEVEL, xpForLevel, abilityRank, LABYRINTH_LEVELS, CULTURE_ARMIES, cultureKey, CAULDRON_ID, SPILLWAY_ID, CASTLE_FLAGSHIP_ID,
@@ -301,7 +299,11 @@ export class UI {
     };
     fieldPack.onpointerleave = () => this.showItemTooltip('field-pack');
     q('#a-items').onclick = () => { this._battlePanel = {mode:'items'}; };
-    q('#account-close').onclick=()=>q('#account-card').classList.add('hidden');
+    q('#account-close').onclick=()=>{
+      q('#account-card').classList.add('hidden');
+      this.focusTitleButton(this._accountButton || '#nav-account');
+      this._accountButton = null;
+    };
     const closeAffiliation = () => { q('#chapter-identity').classList.add('hidden'); q('#leader-faction').setAttribute('aria-expanded','false'); q('#leader-faction').focus(); };
     q('#leader-faction').onclick=()=>{ const open=q('#chapter-identity').classList.toggle('hidden')===false; q('#leader-faction').setAttribute('aria-expanded',String(open)); if(open) q('#chapter-identity-close').focus(); };
     q('#chapter-identity-close').onclick=closeAffiliation;
@@ -336,10 +338,14 @@ export class UI {
         this.showBanner('Create a character to open the Armory.', '', 2600);
         return this.showCharacterCreator();
       }
+      this._accountButton = '#nav-armory';
       q('#account-card')?.classList.remove('hidden');
       this.showBanner('Sign in to create a character and open the Armory.', '', 3200);
     };
-    q('#nav-account').onclick = () => q('#account-card')?.classList.toggle('hidden');
+    q('#nav-account').onclick = () => {
+      this._accountButton = '#nav-account';
+      q('#account-card').classList.toggle('hidden');
+    };
     q('#nav-home').onclick = () => this._playFromTitle();
     q('#leader-custom').onclick = () => this.cb.onCustomOpen?.();
     q('#leader-back').onclick = () => this._showScreen('account');
@@ -949,6 +955,11 @@ export class UI {
   }
 
   _paintScreen(name) {
+    const previous = this.root.querySelector('.shell-screen:not(.hidden)')?.id;
+    const opener = document.activeElement;
+    if (previous === 'screen-account' && name !== 'account') {
+      this._titleReturn = opener?.matches('#a-play,#a-settings,#a-daily,#a-credits,#a-join') ? opener : null;
+    }
     if (name === 'account') {
       this._syncSiegeTitle?.();
       this.refreshSoloSaves();
@@ -961,6 +972,12 @@ export class UI {
     for (const id of ['account', 'main', 'home', 'overworld', 'character-create', 'character-sheet', 'custom', 'quick', 'setup', 'help', 'pause', 'settings', 'credits', 'daily', 'share', 'results']) {
       const el = this.root.querySelector('#screen-' + id);
       if (el) el.classList.toggle('hidden', id !== name);
+    }
+    if (name === 'account' && this._titleReturn) {
+      if (this._titleReturn.getClientRects().length) this.focusTitleButton('#'+this._titleReturn.id);
+      this._titleReturn = null;
+    } else if (name === 'custom' && previous === 'screen-settings') {
+      this.root.querySelector('#cu-settings')?.focus({preventScroll:true});
     }
     if (name === 'help') {
       // initHUD keeps the last game around after quitting. Menu help must
@@ -1021,13 +1038,14 @@ export class UI {
 
   back() {
     const account=this.root.querySelector('#account-card');
-    if (this.nav.current().name==='title' && !account?.classList.contains('hidden')) {account.classList.add('hidden');return;}
+    if (this.nav.current().name==='title' && !account?.classList.contains('hidden')) return this.root.querySelector('#account-close').click();
     if (this.nav.modal) this.nav.closeModal();
     else if (this.nav.current().params.inviteFrom && this._shareLive && !this._localHostSetup && this.cb.onShareLeave) {
       if (this.root.querySelector('dialog[open]')) return;
       if (this.root.querySelector('#room-confirm:not(.hidden)')) return this.root.querySelector('#room-confirm-cancel').click();
       return this.cb.onShareLeave();
     } else if (this.nav.stack.length > 1) this.nav.back();
+    else if (this.nav.current().name==='title') return this.backFromTitle?.();
     else return;
     this.root.querySelector('#overlay')?.classList.remove('hidden');
     this._lastScreen = this.nav.screen();
@@ -1090,7 +1108,7 @@ export class UI {
   _refreshMatchOptions() {
     const summary = this.root.querySelector('#match-options-summary');
     if (!summary) return;
-    const culture = this.selectedMode === 'labyrinth' ? '' : CULTURE_ARMIES[this.selectedCulture]?.name;
+    const culture = this.selectedMode === 'labyrinth' || summary.closest('.briarford-room') ? '' : CULTURE_ARMIES[this.selectedCulture]?.name;
     const hero = HEROES[this.selectedHero];
     const name = hero && summary.closest('.briarford-room') ? bannerName(hero) : hero?.name;
     summary.textContent = [name, culture, DIFFICULTY[this.selectedDiff]?.label].filter(Boolean).join(' · ');
@@ -1130,7 +1148,7 @@ export class UI {
       if (event.defaultPrevented) return;
       if (event.target && /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
       if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
-      if (event.key === 'Enter' && event.target?.closest('button')) return;
+      if (event.key === 'Enter' && event.target?.closest('button,a[href]')) return;
       const list = this._menuActions();
       if (!list) return;
       if (event.key === 'Enter') {
@@ -1151,6 +1169,7 @@ export class UI {
     if (!action || navigateMenuPad(this.root, action)) return;
     const list = this._menuActions();
     if (!list) return;
+    if (action === 'back' && list.matches('.title-screen')) return this.back();
     if (action === 'up' || action === 'left') menuFocus(list, -1, true);
     if (action === 'down' || action === 'right') menuFocus(list, 1, true);
     if (action === 'accept') {
@@ -1299,11 +1318,11 @@ export class UI {
       button.onclick = null;
       if (button.classList.contains('is-focus')) {
         button.classList.remove('is-focus');
-        this.root.querySelector('#a-guided:not([hidden]), #a-solo:not([hidden] *)')?.classList.add('is-focus');
+        this.root.querySelector('.story-home #a-story, #a-guided:not([hidden]), #a-solo:not([hidden] *)')?.classList.add('is-focus');
       }
     }
     if (save) {
-      button.textContent = 'Continue · ' + save.map.name.replace(/^(Iron Rain — |Lane Test — |Trial of the )/, '');
+      button.textContent = 'Resume scenario · ' + save.map.name.replace(/^(Iron Rain — |Lane Test — |Trial of the )/, '');
       button.title = `${HEROES[save.hero].name} · ${DIFFICULTY[save.diff].label} · ${formatTime(save.time)} on this device`;
       button.onclick = () => this.cb.onContinueSolo?.(save.map);
     }
@@ -3097,8 +3116,8 @@ export class UI {
     setupScreen.classList.toggle('custom-room', !!online && this._customBattle);
     setupScreen.classList.toggle('custom-map-setup', custom && !online && !coop && !share);
     setupScreen.classList.toggle('sharemode', !!share);
-    // The labyrinth has no colony, so the culture step (base look and camp troops) is noise there.
-    setupScreen.classList.toggle('no-colony', mode === 'labyrinth');
+    // A fixed Conquest arena and a hero-only trial have no colony to select.
+    setupScreen.classList.toggle('no-colony', mode === 'labyrinth' || !!mapInfo.conquest);
     setupScreen.classList.remove('room-host', 'room-guest');
     this._loadHeroPortraits();
     const category = this._modeLabel(mode, mapLevel);

@@ -1,3 +1,5 @@
+import { library, bookKey } from './crown/journey.js';
+import { campaignLabel } from './crown/chapters.js';
 import { bindSoloTeams } from './solo-teams.js';
 import { bindHeroHall } from './hero-hall.js';
 import { CONQUEST_ID } from './config.js';
@@ -72,7 +74,37 @@ export function bindSiegeTitle(ui, roster, portraits) {
   }
   q('#a-front').onclick = () => choose(false);
   q('#a-classic').onclick = () => choose(true);
-  q('#a-guided').classList.add('is-focus');
+  const title = q('#screen-account');
+  const readStory = () => {
+    const shelf = library(() => window.localStorage);
+    const [action, label] = campaignLabel(shelf.load(shelf.active()));
+    q('#a-story b').textContent = action;
+    q('#a-story small').textContent = label;
+  };
+  readStory();
+  window.addEventListener('pageshow', readStory);
+  window.addEventListener('storage', e => {
+    if (!e.key || e.key.startsWith(bookKey + ':')) readStory();
+  });
+
+  // An invite or shared hero still opens the battle side directly.
+  const search = new URLSearchParams(location.search);
+  const battles = suggested || search.get('play') === 'battles' || search.has('coop') || search.has('replay');
+  title.classList.toggle('story-home', !battles);
+  q(battles ? '#a-guided' : '#a-story').classList.add('is-focus');
+  q('#a-battles').onclick = () => {
+    title.classList.remove('story-home');
+    ui.focusTitleButton('#a-guided');
+  };
+  q('#a-home').onclick = () => {
+    if (classic) choose(false);
+    title.classList.add('story-home');
+    ui.focusTitleButton('#a-battles');
+  };
+  ui.backFromTitle = () => {
+    if (classic) return choose(false);
+    if (!title.classList.contains('story-home')) q('#a-home').click();
+  };
   face.onerror = () => { face.hidden = true; };
   hero.onchange = () => {
     suggested = null;
@@ -160,6 +192,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
       next.onclick = () => {
         dialog.close();
         if (!login && !needsName) return conquest('link');
+        ui._accountButton = '#a-join';
         q('#account-card').classList.remove('hidden');
         q(needsName ? '#a-username' : '#a-google').focus();
       };
