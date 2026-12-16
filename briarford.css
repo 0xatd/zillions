@@ -705,6 +705,7 @@ body:has(#game[data-order=aim]) #lock-cursor.on {
   background:linear-gradient(105deg,#0b2127f2 48%,#1b393dce);
   box-shadow:0 6px 24px #03141e6e,inset 0 0 0 3px #05131755;
   color:#ffecc9;border:1px solid #c09961;border-left:3px solid #97e6b9;
+  border-image:url(src/crown/command-frame.svg) 25 / 16px;
   border-radius:4px;text-decoration:none;padding:15px 22px 14px 16px;
 }
 #screen-account #a-story:hover,#screen-account #a-story:focus-visible{background:#15393b;outline:2px solid #ebd195;outline-offset:3px}
