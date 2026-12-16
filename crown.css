@@ -163,6 +163,9 @@ button,select,a{touch-action:manipulation}
 @media(min-width:1001px) and (max-height:820px){
   #chronicle section{padding-block:22px}
   #chronicle .company,#chronicle .score{margin:16px 0;padding:14px 0}
+  #chronicle.brief .company{margin:12px 0;padding:10px 0;gap:15px}
+  #chronicle.brief .company .painting{min-width:0;width:134px}
+  #chronicle.brief .art{max-width:79vh;justify-self:center}
   #chronicle h1{margin-bottom:18px}
   #chronicle .actions{margin-top:18px}
   #chronicle .aside{margin-top:12px}

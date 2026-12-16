@@ -156,7 +156,7 @@ export function enter(g,options) {
   g.total={cells:2,kiln:3,crypt:2,sluice:3,choir:3,bridge:3,warden:1}[g.room];
   if (g.room==='cells') {
     const flank=rand()<.5 ? -1 : 1;
-    foe(g,'mage',40+flank*3.5,40);
+    foe(g,'mage',40+flank*4,41.75);
     foe(g,'scout',40-flank*3.5,41.5);
     foe(g,rand()<.5 ? 'brute' : 'raider',40,41.75);
     for (const u of g.units) if (u.side) u.cellPatrol=true;

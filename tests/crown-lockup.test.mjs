@@ -164,3 +164,16 @@ test('patrol roles are legible in the simulation and counterable',()=>{
   assert.ok(!slowed.blocked);
   assert.equal(slowed.maxHp-slowed.hp,h.damage);
 });
+
+test('neither flank pulls the opening patrol before Fen acts',()=>{
+  const flanks=new Set();
+  for (let seed=40;seed<55;seed++) {
+    const g=createBattle(...missionSetup(lockup(seed)));
+    const pack=g.units.filter(u=>u.cellPatrol);
+    flanks.add(pack.find(u=>u.kind==='mage').x);
+    advance(g,8);
+    assert.ok(pack.every(u=>u.hp===u.maxHp && u.attack<0 && !u.moving));
+    assert.equal(g.hero.swings,0);
+  }
+  assert.equal(flanks.size,2);
+});

@@ -18,7 +18,7 @@ const overview=new THREE.Vector3(-.174,1.041,1).normalize();
 export function campaignView(camera,defend=false,delve=false,lockup=false) {
   const at=new THREE.Vector3(), where=new THREE.Vector3();
   const unit=new THREE.Vector3(), ray=new THREE.Vector3();
-  let detached=false, ready=false, factor=defend ? .926:lockup ? .82:delve ? .693:1, height, rect;
+  let detached=false, ready=false, factor=defend ? .926:lockup ? .87:delve ? .693:1, height, rect;
   function resize(bounds) {
     rect=bounds;
     const aspect=rect.width/rect.height;
@@ -52,11 +52,13 @@ export function campaignView(camera,defend=false,delve=false,lockup=false) {
     const climb=delve&&rect.height<500 ? .093:.031;
     const min=rect.width<rect.height ? .026 : .066+climb*extra;
     let ahead=height*(min+room*(.114-min+.115*extra));
+    if(lockup && rect.height>=620) ahead+=height*.074*extra;
     if(jailer && rect.height>=620) {
       // Frame the entire warning without detaching or pushing Fen
       // under the command deck. Keep a manual camera untouched.
       const offset=(hero.z-jailer.z)*overview.z+(hero.x-jailer.x)*overview.x;
-      ahead=clamp(offset*.57+.9,-height*.18,height*.274);
+      const weight=clamp((16-Math.hypot(hero.x-jailer.x,hero.z-jailer.z))/5,0,1);
+      ahead+=(clamp(offset*.57+.9,-height*.18,height*.274)-ahead)*weight;
     }
     where.z-=ahead;
     where.x+=ahead*.174;
@@ -225,7 +227,7 @@ export function createScene(canvas,g,paint={}) {
       if(ended || !view.rect)return;
       const calm=reduced.matches;
       const duel=state.room==='cells' && state.units.find(u=>u.jailer && u.hp && !u.hidden &&
-        Math.hypot(state.hero.x-u.x,state.hero.z-u.z)<14);
+        Math.hypot(state.hero.x-u.x,state.hero.z-u.z)<16);
       view.update(state.hero,dt,calm,duel);
       sun.target.position.copy(view.at);
       sun.position.set(view.at.x-27,36,view.at.z-31);
