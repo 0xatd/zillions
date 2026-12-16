@@ -7,21 +7,21 @@ import { prisonFloor } from './scene-prison-floor.js';
 
 const baseline={
   haze:0x111322, sky:0x9db4e7, sun:0x9cb5d2, accent:0xff922e,
-  dark:0x475366, stone:0x7c8392, tile:'#6f777d', inlay:'#c89b587e', mist:'#83c6e8',
+  dark:0x2f2250, stone:0x8877b8, tile:'#6f777d', inlay:'#c89b587e', mist:'#83c6e8',
 };
 
 const rooms={
-  cells: {cells:true,stone:0x738495,sky:0x7f9abe},
-  kiln: {fire:true,sky:0xba9199,sun:0xffb081,dark:0x503347,stone:0x9b7471,
+  cells: {cells:true,stone:0x7975bd,sky:0x7f9abe},
+  kiln: {fire:true,sky:0xba9199,sun:0xffb081,dark:0x49224a,stone:0xbb667e,
     tile:'#826461',inlay:'#ed8836ab',mist:'#ff8244'},
-  crypt: {ghost:true,sky:0x5dc4d6,sun:0x91bdbd,accent:0x43ffed,dark:0x274553,
-    stone:0x73979a,tile:'#526e74',mist:'#4af0ec',inlay:'#75f7ce8d'},
-  sluice:{cells:true,stone:0x75858b,sky:0x7899ce,tile:'#586e79',mist:'#92ddf3',inlay:'#c1874cc4'},
-  choir: {ghost:true,sky:0xa2b3f9,sun:0xd8b2ed,accent:0xba85ff,dark:0x493345,
-    stone:0x99819f,tile:'#766686',mist:'#cb94ff',inlay:'#f9ce77b3'},
-  bridge:{bridge:true,fire:true,sky:0x838bae,sun:0xffb87c,stone:0x877479,
-    dark:0x40323b,tile:'#8d695c',mist:'#ffaf78',inlay:'#fabb69bc'},
-  warden:{fire:true,sky:0x8295ba,sun:0xffbda6,stone:0x776575,dark:0x4b3944,
+  crypt: {ghost:true,sky:0x5dc4d6,sun:0x91bdbd,accent:0x43ffed,dark:0x262052,
+    stone:0x687bb6,tile:'#526e74',mist:'#4af0ec',inlay:'#75f7ce8d'},
+  sluice:{cells:true,stone:0x626eac,sky:0x7899ce,tile:'#586e79',mist:'#92ddf3',inlay:'#c1874cc4'},
+  choir: {ghost:true,sky:0xa2b3f9,sun:0xd8b2ed,accent:0xba85ff,dark:0x3f205a,
+    stone:0x995ebf,tile:'#766686',mist:'#cb94ff',inlay:'#f9ce77b3'},
+  bridge:{bridge:true,fire:true,sky:0x838bae,sun:0xffb87c,stone:0x986f9c,
+    dark:0x46225a,tile:'#8d695c',mist:'#ffaf78',inlay:'#fabb69bc'},
+  warden:{fire:true,sky:0x8295ba,sun:0xffbda6,stone:0x8d679f,dark:0x401947,
     tile:'#756b75',mist:'#db6551',inlay:'#e7ac46ba'},
 };
 
