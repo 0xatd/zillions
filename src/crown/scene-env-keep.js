@@ -1,120 +1,102 @@
-import { pennant } from '../briarford-pennant.js';
-import { Stonework, facing, granite, stone, cut, iron, oak, brass, gold, sun, glass } from '../briarford-heraldry.js';
-import { sides, shade, TAU } from '../captains/sculpt.js';
-import { cupola, vault } from './scene-env-masonry.js';
-import { bronzeBell } from './scene-landmarks.js';
-
-const slate=0x275675,blue=0x183449;
-const livery={cloth:0x147c81,shadow:0x133d56};
+import { Stonework, facing } from '../briarford-heraldry.js';
+import { shade, blend, TAU, sides } from '../captains/sculpt.js';
+import { vault } from './scene-env-masonry.js';
+import { chalk, copper, deep, dusk, ember, flash, gold, ink, rock, sea, lancet, sash, sunstone, swept } from './scene-env-spires.js';
 
 function gatehouse(a) {
-  a.course(0,0,4.036,2.844,.279,[[-.184,.277,iron],[.174,.294,granite],[.497,.128,cut],
-    [.581,.109,granite],[1.786,0,stone],[2.043,.13,granite],[2.184,.154,cut],[2.228,.148,brass],[2.333,.061,granite]]);
-  const at=facing(0,2.969);
-  const door=[at(-1.17,.041,.101),at(1.17,.041,.101)];
-  for(let j=0;j<=12;j++) {
-    const t=Math.PI*j/12;
-    door.push(at(1.17*Math.cos(t),1.227+.939*Math.sin(t),.101));
+  a.course(0,0,4.065,2.856,.426,[[-.133,.17,ink],[.27,.16,dusk],[.416,.143,rock],
+    [.623,-.061,rock],[1.622,-.187,0xe4af98],[1.743,.085,ink],[1.982,.138,rock],
+    [2.061,.141,chalk],[2.135,.033,dusk]]);
+  const at=facing(0,3.012);
+  const door=[at(-1.166,0,.046),at(1.166,0,.046)];
+  for(let j=0;j<=10;j++) {
+    const t=Math.PI*j/10;
+    door.push(at(1.194*Math.cos(t),1.021+.918*Math.sin(t),.061));
   }
-  a.facet(blue,door,at(0,1.079,.129));
-  vault(a,0,3.052,1.233,1.139,.791,.324,.187,granite,cut,13);
-  for(let j=-5;j<=5;j++) {
-    const x=j*.201,y=1.088+.841*Math.sqrt(1-x*x*.762);
-    a.block(j%2?oak:0x4b3433,x,.023,3.129,.186,y,.117);
-    a.block(brass,x,.844,3.216,.042,y-.932,.055);
+  a.facet(ink,door,at(0,1.079,.086));
+  vault(a,0,3.044,.988,1.162,.775,.426,.217,dusk,chalk,9);
+  for(let j=-3;j<=3;j++) {
+    const x=j*.295,y=.927+.792*Math.sqrt(1-x*x*.762);
+    a.block(copper,x,0,3.139,.203,y,.121,0,.045);
   }
-  for(const y of [.476,1.324])a.block(brass,0,y,3.211,2.021,.071,.061);
-  a.crest(facing(0,3.31),2.139,.263,.021);
+  a.block(gold,0,.659,3.241,2.319,.134,.141);
   for(const s of sides) {
-    a.course(1.318*s,3.056,.147,.176,.047,[[-.101,.102,granite],[.292,.061,cut],[1.168,0,stone],[1.29,.065,sun]]);
-    a.block(stone,s*1.794,.363,3.012,.574,1.456,.117);
-    a.window(facing(s*1.79,3.078),.467,.383,1.197);
-    for(let i=0;i<6;i++) {
-      const x=s*4.024,z=(i-2.5)*.776;
-      a.window(facing(x,z,s*Math.PI/2,.137),.673,.413,.954);
-      a.block(stone,x,2.316,z,.429,.368,.413);
-      a.block(cut,x,2.638,z,.489,.088,.49);
+    a.course(1.373*s,3.031,.226,.167,.096,[[-.094,.114,ink],[.267,.106,rock],[.415,.064,chalk],
+      [.966,0,rock],[1.061,.073,gold]]);
+    for(let i=0;i<4;i++) {
+      const z=(i-1.5)*1.161;
+      a.block(rock,s*4.019,1.888,z,.641,.764,.692);
+      a.block(chalk,s*4.019,2.564,z,.714,.197,.77);
     }
   }
 }
 
-function beacon(a,x,z,light) {
-  a.drum(x,z,[[-.153,1.227,iron],[.217,1.187,stone],[.356,1.182,cut],
-    [.679,1.037,granite],[2.413,.88,stone],[2.504,.918,sun],[2.597,1.004,granite],
-    [2.845,1.117,cut],[2.913,1.103,brass],[3.049,1.021,granite]],10);
-  for(let i=-2;i<=2;i++) {
-    const t=i*TAU/10;
-    const wall=facing(x,z,t,.974);
-    if(i===0)a.banner(wall,2.526,1.054,1.801,livery);
-    else a.window(wall,1.097,.257,.967);
-  }
-  for(let i=0;i<10;i++) {
-    const t=i*TAU/10;
-    const u=x+.947*Math.sin(t),v=z+.947*Math.cos(t);
-    a.block(stone,u,3.026,v,.416,.46,.294,-t);
-    a.block(cut,u,3.404,v,.451,.118,.345,-t);
-  }
-  a.drum(x,z,[[3.025,.647,iron],[3.224,.515,stone],[3.327,.531,brass],[3.566,.296,iron],
-    [3.68,.283,brass],[3.928,.463,iron],[3.996,.462,gold],[4.068,.367,glass]]);
-  light(x,z,4.081,1.072);
+// Wide square roots, a pinched waist and opposing swept horns reproduce
+// Highmere's distinctive outline within the same 9 by 7 collision box.
+function belfry(a,s,light) {
+  const x=2.938*s,z=-.476;
+  a.course(x,z,1.04,1.024,.146,[[1.827,.283,dusk],[2.327,.321,rock],[2.548,.129,chalk],
+    [4.024,-.139,0xb68988],[5.166,-.182,0xffc18c],[5.977,-.058,chalk],[6.029,.126,dusk],
+    [6.143,.185,copper],[6.478,.225,gold],[6.557,.14,flash]]);
+  lancet(a,facing(x,z,0,.946),4.737,.578,1.116);
+  lancet(a,facing(x,z,s*Math.PI/2,.957),4.784,.439,.927);
+  swept(a,x,6.443,z,1.348,1.265,2.005,-s*.765);
+  const u=3.004*s,v=1.892;
+  a.course(u,v,.883,.865,.143,[[-.078,.274,ink],[.347,.249,rock],[.531,.189,chalk],
+    [.744,.03,dusk],[1.761,-.072,rock],[1.833,.13,copper],[1.971,.134,gold],
+    [2.928,.028,0xe5ac8e],[3.113,.268,copper],[3.214,.34,gold]]);
+  lancet(a,facing(u,v,0,.937),2.046,.579,1.063);
+  for(const side of sides)lancet(a,facing(u,v,side*Math.PI/2,.958),2.117,.469,.832);
+  swept(a,u,3.121,v,1.331,1.353,1.607,s*.186,sea);
+  const offset=u-s*.769;
+  a.drum(offset,2.917,[[.564,.158,ink],[1.382,.128,dusk],[1.671,.334,copper],[1.841,.327,gold],[1.887,.242,ember]],6);
+  light(offset,2.917,1.899,.652);
 }
 
-function pinnacle(a,x,z,offset) {
-  const y=4.862+offset;
-  a.drum(x,z,[[.472,.883,stone],[2.617,.792,cut],[2.818,.694,granite],
-    [y-.57,.668,stone],[y-.459,.836,sun],[y-.314,.859,granite],[y-.068,.928,cut],
-    [y,.99,brass],[y+.096,1.019,blue],[y+.516,.632,slate],
-    [y+.589,.703,blue],[y+.912,.447,slate],[y+.979,.513,blue],[y+1.369,.247,slate],
-    [y+1.638,.172,gold],[y+1.821,.173,brass],[y+2.364,.019,sun]]);
-  for(let j=-2;j<=2;j++)a.window(facing(x,z,j*TAU/8,.694),2.94,.394,y-3.557);
-  for(let i=0;i<8;i++) {
-    const t=i*TAU/8;
-    const ribs=[[0,1.05],[.474,.735],[.59,.74],[.989,.53],[1.593,.19]];
-    a.tube(brass,ribs.map(([h,r])=>[x+r*Math.sin(t),y+h,z+r*Math.cos(t),.031]),4);
+// The bell hangs across the open gap between the spires, tipped out
+// above the arch so its lip, clapper and green tie read from overhead.
+function bell(a) {
+  const pivot=5.994, rear=-.757,angle=.984;
+  const cos=Math.cos(angle), sin=Math.sin(angle);
+  const tilt=(x,y,z,c)=>[x,pivot+y*cos+z*sin,rear-y*sin+z*cos,c];
+  const oak=0x722e22;
+  a.block(ink,0,pivot,rear,5.146,.579,.778);
+  a.block(oak,0,pivot+.063,rear,5.18,.486,.834);
+  for(const x of [-1.868,-.294,.294,1.868]) {
+    a.block(copper,x,pivot-.071,rear,.264,.687,.954);
+    a.block(gold,x,pivot+.047,rear,.196,.584,.993);
   }
+  a.tube(copper,[tilt(0,-.183,0,.262),tilt(0,-.86,0,.237)],8);
+  const bronze=0xff861c;
+  const rim=(y,r,c)=>Array.from({length:16},(_,i)=>{
+    const t=i*TAU/16;
+    const bright=.481+.789*Math.cos(t+.267)**2;
+    const sun=Math.max(0,Math.cos(t+.73))**14;
+    return tilt(Math.sin(t)*r,y,Math.cos(t)*r,blend(shade(c,bright),flash,sun*.446));
+  });
+  a.patch(gold,[
+    rim(-3.011,.244,copper),rim(-3.37,1.45,0x742143),rim(-3.379,1.762,gold),
+    rim(-3.193,1.711,flash),rim(-3.124,1.58,copper),rim(-2.767,1.333,bronze),
+    rim(-2.616,1.34,gold),rim(-2.514,1.327,flash),rim(-2.421,1.238,copper),
+    rim(-1.497,1.041,bronze),rim(-1.173,1.053,gold),rim(-1.103,1.131,copper),
+    rim(-.991,1.102,flash),rim(-.861,1.001,gold),rim(-.618,.744,bronze),rim(-.514,.343,copper),
+  ],{closed:true,caps:true,flat:true});
+  a.tube(ink,[tilt(0,-3.011,0,.113),tilt(0,-3.756,0,.108)],7);
+  const [x,y,z]=tilt(0,-3.892,0);
+  a.oval(gold,x,y,z,.334,.364,.356,8,5);
+  sunstone(a,(x,y,z,c)=>tilt(x,y-1.842,z+1.187-y*.205,c),.684);
+  sash(a,1.577,6.336,-.311,-1,1.106);
 }
 
-function hall(a) {
-  a.course(0,-.216,2.127,1.71,.176,[[2.278,.291,granite],[2.49,.223,cut],[2.679,.133,stone],[2.783,.093,brass]]);
-  a.drum(0,0,[[2.792,1.396,oak],[2.933,1.266,iron],[2.99,1.216,granite],[3,.963,brass]]);
-  for(const s of sides) {
-    const x=1.691*s;
-    for(const z of [1.112,-1.322])a.course(x,z,.244,.293,.103,[[2.611,.266,stone],[2.899,.224,cut],
-      [2.981,.088,brass],[4.208,.063,stone],[4.363,.128,cut],[4.456,.167,granite],[5.277,.197,stone]]);
-    a.banner(facing(x,1.576),4.411,.663,1.444,livery);
-    a.tube(cut,[[s*2.994,2.397,.547,.245],[s*2.493,2.991,.632,.206],
-      [s*2.226,4.047,.856,.137],[s*1.963,4.414,1.131,.181]],6,{flat:true});
-    a.block(oak,0,4.824,s*1.193,3.446,.214,.156);
-  }
-  vault(a,0,1.031,4.314,1.387,.867,.33,.463,granite,cut,13);
-  a.drum(0,-.046,[[5.177,1.986,stone],[5.27,2.049,cut],[5.337,2.107,brass],[5.416,2.049,iron]],12);
-  cupola(a,0,-.046,5.411,1.939);
-  bronzeBell(a,3.186,1.539,1.233);
-  const ribbon=0x55bc69;
-  a.patch(ribbon,[[.079,4.92,1.362,.106],[-.077,4.464,1.581,.132],[.148,4.162,1.884,.146],
-    [.193,3.737,2.019,.131],[.351,3.295,2.228,.121],[.617,2.912,2.347,.053]].map(([x,y,z,w])=>
-    [[x-w,y,z,shade(ribbon,.637)],[x+w,y+.026,z,shade(ribbon,1.341)]]));
-  for(let i=0;i<5;i++)a.block(i%2?stone:cut,0,2.226,2.781-i*.22,2.397-i*.172,.143+i*.091,.276);
-}
-
-// Highmere's River Gate occupies the same nine-by-seven keep footprint.
-// Its bell and knotted green ribbon are visible from the city approach.
 export function riverGate(light) {
   const a=new Stonework();
   gatehouse(a);
-  for(const s of sides) {
-    beacon(a,s*3.071,2.194,light);
-    pinnacle(a,s*3.152,-1.969,s>0?.317:0);
+  for(let i=0;i<4;i++) {
+    const c=i===0?chalk:i===3?dusk:rock;
+    a.block(c,0,2.135,2.739-i*.49,3.07+i*.193,.144+i*.153,.598);
   }
-  hall(a);
-  a.drum(0,-.046,[[7.318,.127,brass],[8.746,.05,gold],[8.844,.113,sun],[9.099,.012,brass]],6);
-  const mesh=a.finish('river-gate');
-  const flag=mesh.userData.flag=pennant(0);
-  flag.mesh.position.set(0,7.995,-.046);
-  flag.mesh.scale.set(1.41,1.07,1.02);
-  flag.mesh.castShadow=false;
-  flag.mesh.material.color.multiplyScalar(1.32);
-  flag.update(0,0,true);
-  mesh.add(flag.mesh);
-  return mesh;
+  a.drum(0,.34,[[2.124,1.631,dusk],[2.552,1.6,ink],[2.598,1.63,copper],[2.654,1.565,gold],[2.693,1.387,deep]],12);
+  for(const s of sides)belfry(a,s,light);
+  bell(a);
+  return a.finish('river-gate');
 }
