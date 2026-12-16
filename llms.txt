@@ -31,6 +31,9 @@ Default branch: main
 
 ## Runtime summary
 
+- The desktop title links to Fen’s solo campaign, Dungeon and Custom Games. More battles opens Briarford and earlier modes.
+- underkeep.html and src/underkeep/ own The Underkeep. Read docs/underkeep.md. Session and transport handle rooms. Round and sim own fixed turns. Scene and command render the match. Mastery is local.
+
 - src/main.js composes the browser runtime.
 - src/game.js owns deterministic simulation state.
 - src/config.js owns balance, heroes, levels, plots, and items.

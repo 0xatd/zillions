@@ -2,6 +2,31 @@
 
 [Play Zillions](https://zillions.taborlin.co) · [Source](https://github.com/0xatd/zillions)
 
+The title opens on **Campaign**, **Dungeon** and **Custom Games**.
+Use **More battles** for Briarford, Daily Siege and Iron Rain.
+
+## Dungeon · The Underkeep
+
+[Play The Underkeep](https://zillions.taborlin.co/underkeep.html) with a mouse and keyboard.
+Choose Fen, Pell, Nix, Vesper, Mira or Brann. **Practice with bots** starts
+immediately. **Invite friends** creates one private link for up to four
+people. The first guest joins your side and can switch to a free seat
+across the hall. Use **Find a match** to join or host a public room.
+Guests ready up. The host starts and bots fill empty seats.
+
+1. Right-click the gold objective to approach the active camp. Defeat its
+   monsters. Walk over the key and take it home. If you die, anyone can
+   pick up what you dropped.
+2. Capture the northern or southern shrine to summon guards. Spend gold
+   at the field shop with B. Hide in brush and intercept the other team.
+   Use Q W E R to cast, V to dodge and Shift+click to signal your partner.
+3. Three banked keys open the central vault to both teams. Kill the Hex
+   Keepers to stun the Warden. Whoever brings his treasure home wins.
+
+A match lasts up to 15 minutes. The host needs to stay in the room.
+All players can vote to rematch. Hero titles and the last 30 results
+stay in this browser. See [the rules and recovery guide](docs/underkeep.md).
+
 ## Fen’s story · The Last Door
 
 Choose **Begin campaign** on the title or [open The Last Door](https://zillions.taborlin.co/crown.html).

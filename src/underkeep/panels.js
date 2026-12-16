@@ -1,4 +1,6 @@
 import {HEROES} from './heroes.js';
+import {label} from './command-input.js';
+import {KEY_INTERVAL} from './sim-objectives.js';
 import {layout} from './map.js';
 import {mastery} from './records.js';
 import {canStart} from './lobby.js';
@@ -103,7 +105,7 @@ export function showSkills(key) {
   return `<article class="skills">
     <div class="character">${face(key)}<div><small>${styles[key]}</small><h3>${hero.role}</h3></div></div>
     ${pt('Passive',hero.passive)}
-    ${hero.skills.map((skill,i)=>`<div class="spell"><kbd>${'QWER'[i]}</kbd>
+    ${hero.skills.map((skill,i)=>`<div class="spell"><kbd>${label('ability'+(i+1)).replaceAll('&','&amp;').replaceAll('<','&lt;')}</kbd>
       <div><div class="line"><strong>${skill.name}</strong><span>Lv ${skill.level} · ${skill.mana} mana · ${skill.cooldown}s</span></div>
       <p>${skill.detail}</p></div></div>`).join('')}
     <p class="hint">Earn experience to unlock each skill automatically.</p>
@@ -129,9 +131,9 @@ function mapArt() {
 }
 export function guide() {
   return `<div class="guide"><div>${mapArt()}<div class="line"><b>Dawn · West</b><b>Dusk · East</b></div></div>
-    <div>${pt('1 · Steal the keys','Follow the gold marker. Clear the camp, walk over the key and take it home. Another camp opens every two minutes. On death you drop unbanked keys and treasure.')}
+    <div>${pt('1 · Steal the keys','Follow the gold marker. Clear the camp, walk over the key and take it home. The next camp opens after '+clock(KEY_INTERVAL)+'. On death you drop unbanked keys and treasure.')}
     ${pt('2 · Claim a shrine','Stand in the ring to call allied guards. Hide in brush to ambush carriers. Kill monsters for gold and spend it in the shop.')}
-    ${pt('3 · Escape with the treasure','Three keys open the vault to both teams and grant your team 25% more damage against the Warden. Defeat him and carry his treasure home. The carrier moves slowly and is visible to everyone.')}<p class="hint">At 15 minutes the tiebreakers are treasure possession, banked keys, shrines held, then hero kills.</p></div>
+    ${pt('3 · Escape with the treasure','Bank three keys for +25% damage to the Warden. Either team can enter. Kill the Hex Keepers to break his ward. Bring the treasure home. Everyone can see the carrier.')}<p class="hint">At 15 minutes the tiebreakers are treasure possession, banked keys, shrines held, then hero kills.</p></div>
   </div>`;
 }
 export function inviteText(room) {

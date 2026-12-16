@@ -32,6 +32,7 @@ export function session({role,room,key,listed=false,saved,change,notice,fail,net
   const links = new Map(), tokens=[null,null,null,null], loaded=new Set();
   const awayAt=new Map();
   let server,stop,unlist,readyTimer,closed=false,resyncing=false,lastSave=0,started=Date.now();
+  let retryAt=0;
   let ticket=!hosting && read(room)?.ticket;
   if(!validCode(ticket)) ticket=null;
 
@@ -84,7 +85,7 @@ export function session({role,room,key,listed=false,saved,change,notice,fail,net
     const previous=links.get(seat);
     peer.seat=seat;
     links.set(seat,peer);
-    previous?.close();
+    if(previous) reject(previous,'moved');
     awayAt.delete(seat);
     s.slots[seat].away=false;
     if(s.round) substitute(s.round,seat,false);
@@ -167,9 +168,15 @@ export function session({role,room,key,listed=false,saved,change,notice,fail,net
   }
   const denials={
     started:'The match has started. Ask the host to return to the lobby.',
+    moved:'Your seat opened in another tab.',
     full:'All four seats are taken.',left:'Your seat was released.',
     closed:'The host closed this room.',version:'This version has changed. Reload the game.',
   };
+  function repair() {
+    resyncing=true;
+    retryAt=Date.now()+5500;
+    server.send({type:'repair'});
+  }
   function client(msg) {
     switch(msg.type) {
       case 'ticket':
@@ -202,8 +209,7 @@ export function session({role,room,key,listed=false,saved,change,notice,fail,net
         if (!s.round || (resyncing && msg.type==='tick')) return;
         if (!accept(s.round,msg.packet)) {
           if(msg.type==='past') return fail('Cannot restore this match. Check that everyone has reloaded.');
-          resyncing=true;
-          server.send({type:'repair'});
+          repair();
           return;
         }
         if(!s.restoring && s.round.game.outcome) finish();
@@ -227,10 +233,14 @@ export function session({role,room,key,listed=false,saved,change,notice,fail,net
       if(!accept(s.round,{...saved.run,from:0})) throw Error('Match restore failed');
       s.phase=s.round.game.outcome?'result':'playing';
     }
-    for(let i=1;i<4;i++) if(!s.slots[i].bot) {
-      tokens[i]=saved.tokens[i];
-      s.slots[i].away=true;
-      awayAt.set(i,Date.now());
+    for(let i=1;i<4;i++) {
+      if(!s.slots[i].bot) {
+        tokens[i]=saved.tokens[i];
+        s.slots[i].away=true;
+        awayAt.set(i,Date.now());
+      }
+      // A departure can land between ticks, before its substitution enters
+      // the log. On restore every remote seat needs cover until reclaimed.
       if(s.round) substitute(s.round,i,true);
     }
   }
@@ -252,7 +262,7 @@ export function session({role,room,key,listed=false,saved,change,notice,fail,net
           return;
         }
         if(links.get(peer.seat)!==peer) return;
-        if(msg.type==='repair' && s.round && (!peer.repaired || Date.now()-peer.repaired>5000)) {
+        if(msg.type==='repair' && s.round && (!peer.repaired || Date.now()-peer.repaired>=5000)) {
           peer.repaired=Date.now();
           replay(peer);
         } else action(peer.seat,msg);
@@ -287,7 +297,11 @@ export function session({role,room,key,listed=false,saved,change,notice,fail,net
   const timer=solo?null:setInterval(()=>{
     if(!hosting && s.phase==='joining' && Date.now()-started>32000)
       fail('The host could not be reached. Check the link and try again.');
-    if(!hosting) return;
+    if(!hosting) {
+      // A second mismatch can land inside the host's replay throttle.
+      if(server && resyncing && Date.now()>=retryAt) repair();
+      return;
+    }
     for(const [seat,time] of awayAt) if(Date.now()-time>(s.phase==='playing'?120000:30000)) dismiss(seat);
     if(Date.now()-lastSave>5000) save();
   },1000);

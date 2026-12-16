@@ -34,7 +34,7 @@ export const HEROES = {
     skills:skills(
       ['Nightthorn','Deal 75 damage and curse foes in a circle for 5s.',23,5,11,3.6],
       ['The Weave','Vanish for 4s. Strike to ambush for triple damage.',22,12,0,0],
-      ['Briar Snare','Root foes for 1.6s. Drain 55 health from up to three targets.',29,10,10,4],
+      ['Briar Snare','Root foes for 1.6s. Drain 55 health from each. Heal up to 165 total.',29,10,10,4],
       ['Blackthorn','Dash through foes for 155 damage. Cursed foes take 280.',48,22,11,2.1,true],
     ),
   },
@@ -84,9 +84,9 @@ export const ITEMS = [
   { key:'blood', name:'Red briar', cost:425, recipe:['thorn','brooch'],
     detail:'+23 attack and +160 health. Heal for 20% of basic strike damage.', damage:23, hp:160, drain:.2 },
   { key:'comet', name:'Star of the Ford', cost:435, recipe:['amber','boots'],
-    detail:'+50% spell power, +15% movement and +3 mana per second. Activate to refresh Q, W and E.', power:.5, mana:3, speed:.15, active:true, cooldown:28 },
+    detail:'+50% spell power, +15% movement and +3 mana per second. Activate to refresh your first three spells.', power:.5, mana:3, speed:.15, active:true, cooldown:28 },
   { key:'oath', name:'The Unbroken Oath', cost:1025, recipe:['talon','oak'],
-    detail:'+36 attack, +25% attack speed, +16% movement and +330 health. Keep critical strikes. Activate to heal nearby allies for 300.', hp:330, damage:36, haste:.25, speed:.16, active:true, cooldown:36, mana:4, regen:5 },
+    detail:'+36 attack, +25% attack speed, +16% speed, +330 HP. Regen 5 HP and 4 mana/s. Every fourth hit deals double. Use to heal nearby allies for 300.', hp:330, damage:36, haste:.25, speed:.16, active:true, cooldown:36, mana:4, regen:5 },
 ];
 
 export const item = key => ITEMS.find(entry => entry.key === key);

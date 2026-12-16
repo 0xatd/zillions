@@ -12,7 +12,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,
   args:['--no-sandbox',...(process.env.CI ? ['--use-angle=swiftshader','--enable-unsafe-swiftshader'] : ['--use-angle=gl','--ignore-gpu-blocklist']),
     '--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']});
 const errors=[];
-const context=await browser.newContext({viewport:{width:1280,height:720},reducedMotion:'reduce'});
+const context=await browser.newContext({viewport:{width:1280,height:720},deviceScaleFactor:process.env.CI ? .65 : 1,reducedMotion:'reduce'});
 const shot=async(p,id)=>{
   if(!out || p.isClosed()) return;
   await p.bringToFront();
@@ -30,7 +30,12 @@ const pages=[];
 async function tab() {
   const p=await context.newPage();
   pages.push(p);
-  p.setDefaultTimeout(60000);
+  if(process.env.CI) {
+    // Exercise the small GPU budget path when WebGL runs on a CPU.
+    const cdp=await context.newCDPSession(p);
+    await cdp.send('Emulation.setHardwareConcurrencyOverride',{hardwareConcurrency:4});
+  }
+  p.setDefaultTimeout(process.env.CI ? 120000 : 60000);
   p.on('pageerror',e=>{errors.push(e.message);console.error(e);});
   await p.route('**/*',route=>{
     const u=new URL(route.request().url());
@@ -83,18 +88,21 @@ try {
   console.log('Rejoining preserves seat, team, hero and purchase.');
   await h.reload();
   await fight(h);
-  await find(g,'.rc-name','Mira');
   await fight(g);
+  await find(g,'.rc-name','Mira');
   await g.waitForSelector('[data-slot="0"]');
   await g.keyboard.press('c');
   await h.keyboard.press('c');
   await Promise.all([find(h,'.uk-roster','Mira'),find(g,'.uk-roster','Fen')]);
+  await h.waitForFunction(()=>document.querySelector('.uk-them')?.innerText.includes('Mira') &&
+    !document.querySelector('.uk-them').innerText.includes('Mira · Bot'));
   await shot(h,'restored');await shot(g,'opponents');
   console.log('Host restoration and player return passed.');
   await g.keyboard.press('Escape');await g.click('.rc-pause');
   await click(g,'leave');await click(g,'confirm');
   await g.waitForSelector('.roster');
   assert.ok(!g.url().includes('room='));
+  await find(h,'.uk-them','Mira · Bot');
   await h.keyboard.press('Escape');await h.click('.rc-pause');
   await click(h,'leave');await click(h,'confirm');
   await h.waitForSelector('.roster');

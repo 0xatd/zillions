@@ -18,6 +18,25 @@ exception that is checked before they are written: `api/daily.js` replays the
 input log and compares the final lockstep hash. Shared replays are the same
 input log, stored by `api/replay.js` and played back in the browser.
 
+## The Underkeep
+
+The title links to `underkeep.html`. Its modules live in `src/underkeep/`.
+The [dungeon guide](underkeep.md) describes the rules and reconnect behavior.
+
+- `app.js` owns the page, lobby and result transitions. `play.js` owns
+  the clock, animation loop, sound, input and disposal for one round.
+- `session.js` admits seats, waits for the field and tracks rematch votes.
+  `transport.js` uses the shared signaling hubs for discovery and ICE
+  negotiation. One ordered WebRTC channel per guest carries gameplay.
+- `round.js` validates controls and rebuilds the match from its seed,
+  four hero choices, bot flags and numbered input log. `sim.js` runs
+  fixed 50 ms steps. Only the host sequences orders and substitutions.
+- `map.js` supplies the arena, minimap and briefing. `heroes.js` supplies
+  abilities and equipment. `command.js` and `scene.js` read the same game
+  state. They share Highmere art and controls with the story.
+- `records.js` handles local cosmetic titles and recent results.
+  Dungeon rounds never enter the account settlement path.
+
 ## Fen’s story
 
 The title links to `crown.html` and loads no story code in a Briarford

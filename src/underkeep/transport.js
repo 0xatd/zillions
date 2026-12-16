@@ -32,7 +32,8 @@ function channel(topic,receive,status) {
   function add(hub) {
     if (!closed) paths.set(hub,hub.subscribe(name,receive));
   }
-  add(createBrowserHub());
+  // Discovery needs only live messages, including when storage is blocked.
+  add(createBrowserHub({storage:null}));
   getSupabaseClient().then(client=>{
     if (!closed) add(createSupabaseHub(client,{onStatus:s=>{if (!closed) status(s);}}));
   }).catch(()=>{if (!closed) status('local');});
