@@ -266,6 +266,15 @@ try {
     }
     if (!touch) {
       await p.goto(server.url+'/qa-controls');
+      await p.waitForSelector('.rc-intro');
+      for (const width of [1024,1140,1280]) {
+        await p.setViewportSize({width,height:720});
+        await p.locator('.rc-hud').evaluate((el,on)=>el.classList.toggle('rc-large',on),width>=1140);
+        await press('w'); // A locked spell produces a real alert below the objective.
+        const goal=await p.locator('.rc-goal').boundingBox();
+        const news=await p.locator('.rc-news').boundingBox();
+        assert.ok(news.y >= goal.y+goal.height+11,'keep the objective crest clear of alerts at '+width);
+      }
       await p.focus('.rc-shop');
       await press('Enter');
       assert.ok(await p.isVisible('[data-trade]'),'Enter honors the focused control');

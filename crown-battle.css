@@ -84,7 +84,7 @@
 .rc-wounded .rc-hero .rc-face,.rc-danger.rc-keep.rc-panel {border-color:#ff9166}
 .rc-guards {border-left:1px solid #97a4e073;padding-left:.7em;color:var(--faint);font-size:.92em}
 .rc-guards b {display:block;color:var(--pale);font-size:1.16em}
-.rc-hud .rc-goal {min-width:0;max-width:33vw;padding:9px 24px 11px}
+.rc-hud .rc-goal {min-width:0;max-width:max(33vw,400px);padding:9px 24px 11px}
 .rc-goal>span:first-child{font:normal 20px/1.1 var(--serif)}
 .rc-goal strong {font-weight:400}
 .rc-goal b {border-left:var(--edge);padding-left:.7em;font:700 16px/1.07 var(--ui,'Rajdhani',sans-serif);color:var(--jade)}
@@ -599,6 +599,7 @@
   .rc-large .rc-hint,.rc-large .rc-track b,.rc-large .rc-time,.rc-large .rc-name span {font-size:17px}
   .rc-large .rc-goal>span:first-child {font-size:23px}
   .rc-large .rc-speech {font-size:22px}
+  .rc-large .rc-news {top:calc(var(--top) + 84px)}
   .rc-large .rc-tooltip,.rc-large .rc-help {font-size:18px}
 }
 @media(max-height:510px) and (min-width:413px) and (max-width:552px) {
