@@ -93,7 +93,7 @@ function wagon(mission) {
 function makeActor(u,mission) {
   const leader=u.kind==='champion'||u.kind==='boss';
   const actor=leader ? rival(u,mission) :
-    u.kind==='hero'||u.kind==='companion' ? protagonist(u,mission) : u.kind==='wagon' ? wagon(mission) : infantry(u);
+    u.kind==='hero'||u.kind==='companion' ? protagonist(u,mission) : u.kind==='wagon' ? wagon(mission) : infantry(u,mission);
   actor.surface=actor.node.children.find(m=>m.material?.name==='captain_cloth');
   actor.scale=actor.node.scale.clone();
   // Test the animated silhouette against masonry *before* drawing any

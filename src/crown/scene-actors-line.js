@@ -1,15 +1,13 @@
 import * as THREE from 'three';
+import { drownedFace, drownedColors } from './scene-actors-drowned.js';
 import { ease } from '../captains/rig.js';
 import { fabricJoint, joint, shade, sides, TAU, workshop } from '../captains/sculpt.js';
 
 // All articulated pieces of a rank soldier deform into one indexed
 // surface. The second pass through the same buffer is the occlusion cue.
-const night=0x101926, hollow=0x060f1c, strap=0x512e24, gilt=0xc48541;
+const night=0x161632, strap=0x5e2634, gilt=0xff9718;
 const silver=0xc2d6d6, light=0xffdfa0, spray=shade(0x63e5ed,2.5);
-const palettes={
-  city:{iron:0x44657a,steel:0x88a9b3,edge:0xe6eded,cloth:0x087784,hem:0x49c6bf,trim:0xeab967},
-  deep:{iron:0x1d2b41,steel:0x4e6376,edge:0xa7b8b6,cloth:0x861e32,hem:0xe4503c,trim:0xc98843},
-};
+const city={iron:0x253674,steel:0x699dea,edge:0xddeaff,cloth:0x1152cf,hem:0x15b8ff,trim:0xffb920};
 const stature={guard:.92,archer:.91,scout:.889,raider:.988,mage:1.05,brute:1.245};
 
 function tabard(m,p,long) {
@@ -47,21 +45,19 @@ function colors(m,p,w,l,foe) {
   }
 }
 
-function visor(m,p,kind,foe) {
-  const hood=kind==='archer'||kind==='scout'||kind==='mage';
-  const giant=kind==='brute';
-  const skin=foe?hollow:0x95563f;
-  m.stack(skin,[[-.202,.129,.12,.04],[-.089,.207,.196,.042],[.148,.201,.19,.026]],8);
+function visor(m,p,kind) {
+  const hood=kind==='archer';
+  m.stack(0xd16f49,[[-.202,.15,.12,.051],[-.089,.226,.196,.042],[.148,.233,.19,.026]],8);
   if (hood) {
     m.stack(p.cloth,[
       [-.21,.293,.275,-.089,0,p.iron],[-.142,.287,.268,-.047],[.01,.298,.276,-.034],
-      [.124,.284,.308,.009,0,p.hem],[.239,.226,.236,-.044],[.352,.076,.102,-.122],
+      [.124,.284,.308,.009,0,p.hem],[.239,.226,.236,-.044],[.423,.043,.069,-.239],
     ],9,{warp(pt,a,i){
       if (i<3)pt[2]-=.135*Math.max(0,Math.cos(a))*Math.max(0,Math.cos(a));
       if (i===3)pt[1]-=.082*Math.abs(Math.sin(a));
-      if (!foe&&i>=3)pt[3]=i===3?p.trim:0x4ea39f;
+      if (i>=3)pt[3]=i===3?p.trim:0x1564da;
     }});
-    m.stack(foe?p.iron:p.cloth,[[-.243,.247,.268,.025],[-.153,.241,.251,.029,0,p.hem],
+    m.stack(p.cloth,[[-.243,.247,.268,.025],[-.153,.241,.251,.029,0,p.hem],
       [-.084,.238,.229,.02,0,p.cloth]],8);
   } else {
     m.stack(p.steel,[[-.002,.253,.266],[.05,.316,.319,.017,0,p.trim],
@@ -75,36 +71,15 @@ function visor(m,p,kind,foe) {
     m.facet(p.trim,[[-.062,.111,.322],[0,.212,.235],[.062,.111,.322],[0,-.137,.276]],
       [0,.095,.354,light]);
   }
-  if (foe) {
-    for(const s of sides) {
-      // Blackened cheek plates catch the blue reflection under the
-      // eyes. Leave a dark pocket around both sources of light.
-      m.facet(p.iron,[[s*.023,-.163,.239],[s*.051,-.076,.269],
-        [s*.216,-.038,.176],[s*.148,-.214,.201]],[s*.113,-.128,.258,p.steel]);
-      m.tube(spray,[[s*.026,-.036,.247,.018],[s*.084,-.025,.242,.029],[s*.171,-.004,.191,.009]],4);
-      if(kind==='raider'||giant) {
-        const h=giant?.539:.361;
-        m.tube(p.iron,[[s*.197,.029,-.08,.102],[s*.306,.153,-.121,.093,.115,p.steel],
-          [s*.391,h,-.276,.018,.012,p.trim]],5);
-      }
-      if(kind==='mage') for(let i=0;i<3;i++) {
-        const x=.212+.066*i;
-        m.tube(gilt,[[s*.151,.082,-.09,.047],[s*x,.232,-.152,.056,.08,light],
-          [s*(x+.062),.66-.117*i,-.27,.011,.01,spray]],4);
-      }
-    }
-    if (giant) m.stack(p.iron,[[-.274,.231,.233,.056],[-.114,.227,.259,.045,0,p.edge],
-      [-.077,.226,.258,.044,0,p.trim]],7);
-  } else {
-    for (const s of sides) {
-      m.tube(night,[[s*.04,-.026,.252,.028],[s*.112,-.019,.237,.034],[s*.171,.007,.193,.022]],4);
-      m.tube(light,[[s*.056,-.026,.281,.004],[s*.103,-.026,.267,.012],[s*.144,-.009,.238,.003]],4);
-      m.oval(0x292733,s*.089,-.026,.277,.014,.016,.009,5,3);
-    }
-    if(hood)return;
-    m.tube(p.cloth,[[0,.224,.16,.038],[0,.324,.025,.076,.092,p.hem],
-      [0,.353,-.23,.068,.137],[0,.178,-.408,.058,.102],[0,-.031,-.446,.014]],6);
+  for (const s of sides) {
+    m.tube(night,[[s*.04,-.026,.252,.028],[s*.112,-.019,.237,.034],[s*.171,.007,.193,.022]],4);
+    m.tube(light,[[s*.056,-.026,.281,.004],[s*.103,-.026,.267,.012],[s*.144,-.009,.238,.003]],4);
+    m.oval(0x292733,s*.089,-.026,.277,.014,.016,.009,5,3);
   }
+  if(hood)return;
+  m.tube(gilt,[[0,.193,.114,.074],[0,.281,.051,.117],[0,.367,.004,.059]],6);
+  m.tube(p.cloth,[[0,.307,.017,.069],[0,.418,-.128,.107,.148,p.hem],
+    [0,.391,-.311,.096,.151],[0,.237,-.469,.074,.182],[0,.074,-.57,.027,.066,p.hem]],6);
 }
 
 function wreckage(m,p) {
@@ -229,22 +204,24 @@ function bowstring(paint,right,left) {
   };
 }
 
-export function infantry(u) {
+export function infantry(u,mission) {
   const kind=u.kind, foe=!!u.side;
   const mage=kind==='mage', giant=kind==='brute', swift=kind==='scout', bow=kind==='archer';
-  const p=foe?palettes.deep:palettes.city;
+  const p=foe?drownedColors(mission,kind):city;
   const node=new THREE.Group();
   node.name='company-'+kind;
   const {paint,bind}=workshop(node);
   const skin=part=>paint(part).cloth;
   const trunk=joint(node,'chest');
-  const head=joint(trunk,'head',0,.748,.074);
+  const head=joint(trunk,'head',0,foe?.809:.774,foe?.119:.081);
+  head.scale.setScalar(swift?1.17:giant?.984:1.068);
   const hem=fabricJoint(trunk,'cloak',0,.488,-.129);
-  const span=giant?.425:.331;
-  trunk.scale.x=giant?1.25:swift?.9:1;
+  const span=giant?.492:swift?.307:.362;
+  trunk.scale.x=giant?1.287:swift?.888:1.067;
   tabard(skin(trunk),p,mage);
   colors(skin(hem),p,giant?.593:mage?.47:.394,mage?1.35:swift?.784:.982,foe);
-  visor(skin(head),p,kind,foe);
+  if(foe)drownedFace(skin(head),p,kind);
+  else visor(skin(head),p,kind);
   if (bow) {
     const casework=skin(trunk);
     casework.tube(strap,[[-.08,-.069,-.31,.081],[-.367,.51,-.32,.118,.12,p.trim]],6);
@@ -257,26 +234,26 @@ export function infantry(u) {
     const hand=joint(fore,'hand',0,-.306,0);
     const arm=skin(shoulder), bracer=skin(fore);
     arm.stack(p.iron,[[-.342,.083],[-.195,.114],[-.106,.142],[.022,.101]],6);
-    const w=giant?.274:swift?.146:.191;
+    const w=giant?.314:swift?.159:bow?.216:.244;
     arm.stack(p.steel,[[-.194,w*.833,undefined,0,0,p.iron],[-.138,w,undefined,0,0,p.trim],
-      [-.077,w*1.05],[.031,w,undefined,0,0,p.edge],[.111,w*.679],[.136,.043]],7,
-      {warp(pt,a){pt[1]-=.071*s*Math.sin(a);}});
-    if (giant || (foe && s<0 && !mage)) {
+      [-.083,w*1.071,undefined,0,0,p.edge],[.032,w],[.14,w*.686],[.198,.044]],7,
+      {flat:true,warp(pt,a){pt[1]-=.071*s*Math.sin(a);}});
+    if (giant || (foe && !mage)) {
       arm.tube(p.steel,[[s*.059,-.076,0,.128],[s*w,.082,-.008,.092,.113,p.trim],
-        [s*w*1.5,.249,-.139,.012,.005,p.edge]],5);
+        [s*w*1.496,giant?.338:.283,-.122,.012,.005,p.edge]],5);
     }
     bracer.stack(p.iron,[[-.306,.079],[-.255,.098,undefined,0,0,p.trim],[-.107,.124],
       [-.063,.131,undefined,0,0,p.steel],[-.008,.089]],6);
-    skin(hand).oval(strap,0,-.009,0,.104,.122,.127,6,3);
+    skin(hand).oval(foe?p.skin:strap,0,-.009,0,.127,.132,.144,6,3);
     badge(skin(hand),p,kind,s);
 
-    const hip=joint(node,'hip',s*(giant?.218:.145),.858,0);
+    const hip=joint(node,'hip',s*(giant?.251:.173),.858,0);
     const knee=joint(hip,'knee',0,-.394,0);
     const foot=joint(knee,'foot',0,-.361,0);
     skin(hip).stack(night,[[-.401,.103],[-.237,.134],[.029,.139]],6);
-    skin(knee).stack(p.iron,[[-.368,.094],[-.115,.119],[-.083,.144,undefined,0,0,p.trim],
+    skin(knee).stack(p.iron,[[-.368,.119],[-.115,.148],[-.083,.17,undefined,0,0,p.trim],
       [.037,.107,undefined,0,0,p.steel]],6);
-    skin(foot).stack(night,[[-.094,.133,.186,.055],[-.046,.136,.192,.064,0,strap],[.081,.104,.112]],6);
+    skin(foot).stack(night,[[-.094,.152,.186,.055],[-.046,.167,.192,.064,0,p.iron],[.081,.133,.129]],6);
     return {s,shoulder,fore,hand,hip,knee,foot};
   });
   const pull=bow&&bowstring(paint,limbs[0].hand,limbs[1].hand);
@@ -307,7 +284,7 @@ export function infantry(u) {
     const twist=bow?-.334-.468*loose:.319*draw-.463*strike-.204*arc;
     trunk.position.set(.044*sway,height+hover,.094*strike);
     trunk.rotation.set(tilt+lean,.142*sway+.078*breath+twist,-.044*sway);
-    head.rotation.set(-.194-.916*(lean+tilt)+.058*breath,-.715*trunk.rotation.y,.075*sway);
+    head.rotation.set((foe?-.377:-.194)-.916*(lean+tilt)+.058*breath,-.715*trunk.rotation.y,.075*sway);
     hem.rotation.set(.155+.337*run+.081*Math.sin(t*3.4)*damp,.14*sway,.092*breath);
     for(const limb of limbs) {
       const {s,shoulder,fore,hand}=limb;
@@ -339,5 +316,5 @@ export function infantry(u) {
     if(pull)pull(ease(0,.873,charge));
     bake();
   }
-  return {node,pose,strideLength,height:(mage?2.61:giant?2.192:2.031)*scale};
+  return {node,pose,strideLength,height:(mage?2.732:foe?2.314:2.182)*scale};
 }

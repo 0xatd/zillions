@@ -102,3 +102,35 @@ test('Fen’s drawn bow still joins both string tips and its nock under the larg
     else assert.ok(nock.scale.x<.001);
   }
 });
+
+test('the Drowned change armor between river and cells without changing their attacks',()=>{
+  for(const kind of ['scout','raider','brute','mage']){
+    const gear=['hold','delve'].map(type=>{
+      const actor=infantry({kind,side:1},{kind:type,room:'cells'});
+      actor.pose({time:1.4,charge:.8,move:1,phase:.7});
+      return actor.node.children.find(m=>m.isMesh).geometry.attributes;
+    });
+    assert.deepEqual(gear[0].position.array,gear[1].position.array);
+    assert.notDeepEqual(gear[0].color.array,gear[1].color.array);
+  }
+});
+
+test('the Gaoler swings his key, hoists the bell and keeps both pauldrons on his shoulders',()=>{
+  const g=createBattle({id:6,kind:'delve',room:'warden',pattern:4,biome:'dungeon'},
+    {hero:'sniper',companion:'turtle',seed:71});
+  const cast=company(new Scene());
+  cast.update(g,.016,false,()=>true);
+  const {node,pose}=cast.living.get(g.units.find(u=>u.kind==='boss').id);
+  const key=node.getObjectByName('gaoler-key'),bell=node.getObjectByName('gaoler-bell');
+  assert.equal(key.parent.name,'hand_r');
+  assert.equal(bell.parent.name,'hand_l');
+  const armor=node.getObjectsByProperty('name','gaoler-pauldron');
+  assert.equal(armor.length,2);
+  for(const pad of armor)assert.equal(pad.parent.name,'body');
+  const point=joint=>joint.getWorldPosition(new Vector3());
+  const idleKey=point(key),idleBell=point(bell);
+  pose({charge:1});
+  assert.ok(point(key).distanceTo(idleKey)>.4);
+  pose({cast:.51});
+  assert.ok(point(bell).y>idleBell.y+.4);
+});
