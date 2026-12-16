@@ -71,6 +71,7 @@ try {
     await p.waitForSelector('.rc-speech');
     await shot('dialogue');
     await click('.rc-shop');
+    assert.match(await p.textContent('.rc-feature .rc-footnote'),/Items carry over.*gold before the siege ends/);
     await click('[data-choose="ward"]');
     await click('[data-trade]');
     await click('[data-close]');
