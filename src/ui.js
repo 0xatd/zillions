@@ -455,14 +455,7 @@ export class UI {
     q('#cu-join-live').onclick = () => {
       if (publicRoomAction(this._selectedCustomGame)) this.cb.onCustomJoin?.(this._selectedCustomGame);
     };
-    q('#cu-invite').onclick = () => {
-      const map = this.selectedLobbyMap();
-      if (!map?.supportsHosting) return;
-      this._customBattle = true;
-      this.selectedMode = map.mode;
-      this.selectedLevel = Number(map.level) || 1;
-      this.cb.onShareInvite?.();
-    };
+    q('#cu-invite').onclick = () => this.inviteCustomMap('custom');
     q('#cu-create').onclick = () => {
       const map = this.selectedLobbyMap();
       if (!map?.supportsHosting) return;
@@ -995,6 +988,24 @@ export class UI {
     this._syncChrome();
   }
 
+  inviteCustomMap(origin) {
+    const map = this.selectedLobbyMap();
+    if (!map?.supportsHosting) return;
+    this._customBattle = true;
+    this.selectedMode = map.mode;
+    this.selectedLevel = Number(map.level) || 1;
+    return this.inviteFromMenu(origin);
+  }
+
+  async inviteFromMenu(inviteFrom) {
+    await this.cb.onShareInvite?.();
+    // Only tag a successfully opened host setup. Reloads and guest links
+    // have no menu origin and keep their normal leave behavior.
+    if (inviteFrom && this._shareLive && this._lastScreen === 'setup') {
+      this.nav.push('setup', { inviteFrom });
+    }
+  }
+
   focusTitleButton(selector) {
     for (const btn of this.root.querySelectorAll('#screen-account .is-focus')) btn.classList.remove('is-focus');
     const button = this.root.querySelector(selector);
@@ -1006,8 +1017,11 @@ export class UI {
     const account=this.root.querySelector('#account-card');
     if (this.nav.current().name==='title' && !account?.classList.contains('hidden')) {account.classList.add('hidden');return;}
     if (this.nav.modal) this.nav.closeModal();
-    else if (this.nav.current().params.titleInvite && this._shareLive) return this.cb.onShareLeave();
-    else if (this.nav.stack.length > 1) this.nav.back();
+    else if (this.nav.current().params.inviteFrom && this._shareLive && !this._localHostSetup && this.cb.onShareLeave) {
+      if (this.root.querySelector('dialog[open]')) return;
+      if (this.root.querySelector('#room-confirm:not(.hidden)')) return this.root.querySelector('#room-confirm-cancel').click();
+      return this.cb.onShareLeave();
+    } else if (this.nav.stack.length > 1) this.nav.back();
     else return;
     this.root.querySelector('#overlay')?.classList.remove('hidden');
     this._lastScreen = this.nav.screen();

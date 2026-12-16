@@ -54,6 +54,9 @@ async function select(page, key, touch) {
 }
 try {
   const [host,guest] = await Promise.all([client(false),client(true)]);
+  const released = async () => assert.ok(await host.evaluate(() =>
+    !__app.ui._shareLive && !__app._shareLobby && !__app._tab.ownsLease()
+    && !new URLSearchParams(location.search).has('coop')));
   // Title invites are a shortcut. Both exits must close the lobby and
   // return keyboard and gamepad focus to the same button, even on a replay.
   for (const returning of [false, true]) {
@@ -65,9 +68,24 @@ try {
     if (returning) await host.click('#s-back');
     else await host.keyboard.press('Escape');
     assert.ok(await host.isVisible('#a-friends.is-focus:focus'));
-    assert.ok(await host.evaluate(() => !__app.ui._shareLive && !__app._shareLobby
-      && !__app._tab.ownsLease() && !new URLSearchParams(location.search).has('coop')));
+    await released();
   }
+  await host.click('#a-play');
+  for (const escape of [true, false]) {
+    await host.click('#cu-invite');
+    await host.waitForSelector('#s-back');
+    if (escape) {
+      await host.evaluate(() => __app.ui._confirmRoomExit());
+      await host.keyboard.press('Escape');
+      assert.ok(await host.isHidden('#room-confirm'));
+      assert.ok(await host.isVisible('#s-back'));
+      assert.ok(await host.evaluate(() => __app.ui._shareLive && __app._tab.ownsLease()));
+      await host.keyboard.press('Escape');
+    } else await host.click('#s-back');
+    assert.ok(await host.isVisible('#cu-invite:focus'));
+    await released();
+  }
+  await host.click('#cu-back');
   await host.evaluate(() => { __app.profile.quickSetupDone = false; });
   await host.click('#a-friends');
   await host.click('[data-invite-side=opponents]');

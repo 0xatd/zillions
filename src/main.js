@@ -6300,7 +6300,13 @@ class App {
     this.ui._shareLive = false;
     this.ui.root?.querySelector?.('#screen-setup')?.classList.remove('sharemode');
     if (!this.netMode) this.mpRole = null;
-    if (this.ui.nav?.current().params.titleInvite) {
+    const inviteFrom = hosted && this.ui.nav?.current().params.inviteFrom;
+    if (inviteFrom === 'custom') {
+      this.ui._showScreen('custom');
+      this.ui.root.querySelector('#cu-invite').focus({ preventScroll:true });
+      return;
+    }
+    if (inviteFrom === 'title') {
       this.ui._showScreen('account');
       this.ui.focusTitleButton('#a-friends');
       return;

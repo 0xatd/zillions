@@ -98,11 +98,6 @@ export function bindSiegeTitle(ui, roster, portraits) {
     ui._chooseDifficulty((restore && ui.lastScenarioDifficulty()) || diff);
     return true;
   }
-  async function invite() {
-    await ui.cb.onShareInvite?.();
-    // Custom Games initializes the match but isn't a stop on this shortcut.
-    if (ui._shareLive && ui._lastScreen === 'setup') ui.nav.push('setup', { titleInvite:true });
-  }
   function conquest(action, fromRooms = false) {
     if (!fromRooms && !open()) return;
     ui._localHostSetup = false;
@@ -110,7 +105,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
     ui.selectedMode = 'campaign';
     ui.selectedLevel = CONQUEST_ID;
     if (!fromRooms) ui.preselectHero(hero.value);
-    if (action === 'link') return invite();
+    if (action === 'link') return ui.inviteFromMenu('title');
     if (action === 'public') return ui.cb.onCustomCreate?.({
       name: 'Briarford · Conquest', mapId: CONQUEST_ID, mode: 'campaign', mapName: 'Conquest — Briarford',
       visibility: 'public', difficulty: ui.selectedDiff, maxPlayers: 4,
@@ -140,7 +135,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
     ui.openCastleBots();
   };
   q('#a-host').onclick = () => {
-    if (open() && ui.selectLongSiege()?.supportsHosting) q('#cu-invite').click();
+    if (open() && ui.selectLongSiege()?.supportsHosting) ui.inviteCustomMap();
   };
 
   const dialog = q('#a-join-dialog'), link = q('#a-link');
