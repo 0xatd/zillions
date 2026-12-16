@@ -1,3 +1,4 @@
+import { castVoices, leadIn } from './spoken.js';
 import { signal, storyMix } from './command-audio.js';
 
 // Schedule one shot at a time. A disconnected bus silences every tail on
@@ -82,7 +83,14 @@ export function filmAudio() {
     }catch{ctx?.close().catch(()=>{});ctx=null;}
   }
   open();
+  const cast=castVoices(ctx);
+  function stop() {
+    cast.stop();
+    track?.disconnect();
+    track=null;
+  }
   return {
+    stop,read:cast.read,
     get muted(){return muted;},
     toggle() {
       muted=!muted;
@@ -90,16 +98,19 @@ export function filmAudio() {
       open();
       if(ctx)master.gain.setTargetAtTime(muted?0:volume*.83,ctx.currentTime,.018);
     },
-    play(film,index) {
+    play(film,index,take) {
       if(!ctx)return;
-      if(track)track.disconnect();
+      stop();
       track=ctx.createGain();
+      const shot=film.shots[index],at=ctx.currentTime+.02;
+      track.gain.value=take?.32:.74;
       track.connect(master);
-      scoreShot(ctx,track,film.key,film.shots[index],index,ctx.currentTime+.02,music);
+      scoreShot(ctx,track,film.key,shot,index,at,music);
+      cast.play(take,master,at+leadIn(shot));
     },
     pause(value) {
       if(ctx)(value?ctx.suspend():ctx.resume()).catch(()=>{});
     },
-    dispose(){ctx?.close().catch(()=>{});}
+    dispose(){stop();cast.dispose();ctx?.close().catch(()=>{});}
   };
 }

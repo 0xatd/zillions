@@ -1,3 +1,5 @@
+import { illustration, plate } from './film-plates.js';
+import { leadIn } from './spoken.js';
 import { filmAudio } from './film-audio.js';
 import { screenplay } from './film-script.js';
 
@@ -42,7 +44,9 @@ export function watch(j,films,done=()=>{}) {
   const find=selector=>dialog.querySelector(selector);
   const pauseButton=find('.pause'),volumeButton=find('.volume');
   const canvas=find('canvas');
-  let projector,raf,closed=false,paused=false,previous=null,changed=true;
+  const art=illustration(canvas);
+  let raf,closed=false,paused=false,previous=null,changed=true;
+  let ready=false,queue=0,frame,picture,duration;
   let which=0,index=0,elapsed=0,start=0,length=0;
   const current=()=>films[which];
   const shot=()=>current().shots[index];
@@ -52,7 +56,7 @@ export function watch(j,films,done=()=>{}) {
     cancelAnimationFrame(raf);
     controls.abort();
     audio.dispose();
-    projector?.dispose();
+    art.dispose();
     document.title=title;
     dialog.close();
     dialog.remove();
@@ -83,29 +87,50 @@ export function watch(j,films,done=()=>{}) {
     find('p').textContent=shot().line;
     changed=true;
   }
+  async function load() {
+    const token=++queue;
+    ready=false;
+    canvas.setAttribute('aria-busy','true');
+    previous=null;
+    audio.stop();
+    frame=plate(current(),shot(),j);
+    const [take,asset]=await Promise.all([audio.read(shot()),art.read(frame)]);
+    if(closed || queue!==token)return;
+    duration=Math.max(shot().duration,take?take.duration+leadIn(shot())+.26:0);
+    length+=duration-shot().duration;
+    ({picture,frame}=asset);
+    ready=changed=true;
+    canvas.removeAttribute('aria-busy');
+    audio.play(current(),index,take);
+    const next=current().shots[index+1] || films[which+1]?.shots[0];
+    if(next) {
+      audio.read(next);
+      art.read(plate(current().shots[index+1]?current():films[which+1],next,j));
+    }
+  }
   function advance() {
-    start+=shot().duration;
+    start+=ready?duration:shot().duration;
     index++;elapsed=0;previous=null;
     if(!shot()) {
       which++;index=0;start=0;
       if(!current())return finish();
     }
     caption();
-    if(projector)audio.play(current(),index);
+    load().catch(finish);
   }
   function loop(now) {
     if(closed)return;
     try {
-      if(!paused&&!document.hidden) {
+      if(ready&&!paused&&!document.hidden) {
         if(previous!==null)elapsed+=Math.min(.25,(now-previous)/1000);
         previous=now;
-        if(elapsed>=shot().duration)advance();
+        if(elapsed>=duration)advance();
         if(closed)return;
       }
-      if(!document.hidden) {
+      if(ready&&!document.hidden) {
         if(changed||(!paused&&!reduced)) {
-          const u=reduced?.56:elapsed/shot().duration;
-          projector.render(current(),j,shot(),start+u*shot().duration,u);
+          const u=reduced?.56:elapsed/duration;
+          art.render(current(),shot(),frame,picture,start+elapsed,u,reduced);
           changed=false;
         }
         find('.film-track div').style.transform='scaleX('+((start+elapsed)/length)+')';
@@ -127,16 +152,10 @@ export function watch(j,films,done=()=>{}) {
   on(volumeButton,'click',()=>{audio.toggle();sync();});
   on(document,'visibilitychange',sync);
   on(window,'resize',()=>{changed=true;});
-  on(canvas,'webglcontextlost',()=>finish(Error('Film context lost')));
-  // The controls work while the renderer loads. A late import must never
-  // take back the page after a skip, even on a slow connection.
+  // The player can skip even while waiting for the first line.
   dialog.showModal();
   find('.next-line').focus({preventScroll:true});
   caption();sync();
-  import('./film-render.js').then(({projector:create})=>{
-    if(closed)return;
-    projector=create(canvas);
-    audio.play(current(),index);
-    raf=requestAnimationFrame(loop);
-  }).catch(finish);
+  load().catch(finish);
+  raf=requestAnimationFrame(loop);
 }

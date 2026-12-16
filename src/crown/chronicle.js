@@ -33,7 +33,7 @@ export const paths = [
 
 export const script = {
   gate:{
-    title:'The River Gate', place:'Highmere · Dusk', art:['book-1',0],
+    title:'The River Gate', place:'Highmere · Dusk',
     goal:'Hold the River Gate for 4:30 while nine wagons carry 63 people across the river.',
     tip:'Move between the three lanes. Your guards return automatically up to a limit of 18. Spend gold between waves.',
     shots:[
@@ -45,7 +45,7 @@ export const script = {
     turn:'He knows the sound. He also knows who will die if he waits. He can live with pulling the lever. He can’t live with what he says afterward.',
   },
   cells:{
-    title:'The Lockup',place:'Beneath the River Gate',art:['lockup',0],
+    title:'The Lockup',place:'Beneath the River Gate',
     goal:'Defeat the two jailers, collect their keys and reach the north door.',
     tip:'Dodge the chain or slip inside the bell’s ring. Each miss recharges Thorn Rain. Cast it on the exposed jailer to break his guard.',
     shots:[
@@ -57,7 +57,7 @@ export const script = {
     turn:'On the wall, a number made him feel safe. Below it, he is afraid of the answer.',
   },
   kiln:{
-    title:'The Cinder Vault',place:'West passage · The mint',art:['lockup',1],
+    title:'The Cinder Vault',place:'West passage · The mint',
     goal:'Get past the fire vents, defeat three forge guards and reach the north door.',
     tip:'Watch for glowing floor traps. Save Windstep for the crossing.',
     shots:[
@@ -69,7 +69,7 @@ export const script = {
     turn:'He wants a reason to blame someone else. He finds one. The sound in the pipes follows him anyway.',
   },
   crypt:{
-    title:'The Sunken Crypt',place:'East passage · The vaults',art:['lockup',2],
+    title:'The Sunken Crypt',place:'East passage · The vaults',
     goal:'Break through the spellcasters, defeat two drowned captains and reach the north door.',
     tip:'Focus the casters before the captains. Step out of marked circles before they burst.',
     shots:[
@@ -81,7 +81,7 @@ export const script = {
     turn:'He pictured strangers behind the door. One of them knew the sound of her sister’s wagon.',
   },
   sluice:{
-    title:'The Chain House',place:'Midnight · The lower ward',art:['chains',0],
+    title:'The Chain House',place:'Midnight · The lower ward',
     goal:'Stand at each of the three locks to release the prisoners. Defend the last lock for 15 seconds, then leave.',
     tip:'Stay inside a ring for three seconds. Keep a ward or a healing item ready for the final rush.',
     shots:[
@@ -93,7 +93,7 @@ export const script = {
     turn:'He risks losing their trust while he still needs their help. She gives him a job. Forgiveness can wait.',
   },
   choir:{
-    title:'The Bell Chamber',place:'Upper passage · The belfry',art:['chains',1],
+    title:'The Bell Chamber',place:'Upper passage · The belfry',
     goal:'Silence three bells by standing in their rings. Get the prisoners to the north door.',
     tip:'Watch the floor as you approach. Step into the ring just after a strike and hold for three seconds.',
     shots:[
@@ -105,7 +105,7 @@ export const script = {
     turn:'He discovers how far his words have traveled. Admitting the lie was only the beginning of undoing it.',
   },
   bridge:{
-    title:'The Iron Walk',place:'Lower passage · The span',art:['chains',2],
+    title:'The Iron Walk',place:'Lower passage · The span',
     goal:'Cross the iron bridge, fight through three ambushes and reach the north door.',
     tip:'Keep moving past the first bend. Retreat toward your companion if you get surrounded.',
     shots:[
@@ -117,7 +117,7 @@ export const script = {
     turn:'He is trying to make the debt come out even. Accepting help makes that impossible.',
   },
   warden:{
-    title:'The Last Door',place:'Before dawn · Under the gate',art:['door',0],
+    title:'The Last Door',place:'Before dawn · Under the gate',
     goal:'Defeat the Gaoler and his guards. Reach the last door.',
     tip:'The Gaoler changes his attack twice. Avoid the marked ground and keep an active item ready for his reinforcements.',
     shots:[
@@ -129,7 +129,7 @@ export const script = {
     turn:'He could try to get himself out. Instead he puts everyone’s life, including his own, in the hands of someone on the other side.',
   },
   dawn:{
-    title:'The Answer',place:'The copper coast · Orosythos',art:['voyage',0],
+    title:'The Answer',place:'The copper coast · Orosythos',
     goal:'Save the survivors of Highmere. At landfall, start a settlement or return to the cells with another companion.',
     shots:[
       'Bess answers. She’s stolen her sister’s pirate ship, the Magpie. By dawn the sixty-three and the freed prisoners are at sea.',
@@ -150,11 +150,30 @@ export const arc = [
   ['dawn',2,'Repair','Offered eight seats, Fen finds another way. The cost is Rill’s ship.'],
 ];
 
+// Each address ends in a zero-based cell. The original detail sheets are
+// three across. The larger performance and landscape sheets are two across.
+export function artwork(address) {
+  const sheet=address.slice(0,-1);
+  const grid=sheet==='watchman'?1:['book-1','lockup','chains','door'].includes(sheet)?3:2;
+  const name=grid===2?'reels/'+sheet:sheet;
+  return {file:'assets/crown/'+name+'.webp',index:Number(address.at(-1)),grid};
+}
+
+const panels={
+  gate:['gate0','gate2','gate3'],
+  cells:['prison0','lockup2','prison2'],
+  kiln:['lockup3','lockup4','vault0'],
+  crypt:['lockup6','vault1','letter0'],
+  sluice:['chains0','sisters0','sisters1'],
+  choir:['vault2','chains4','chains5'],
+  bridge:['chains6','prison1','answer1'],
+  warden:['sisters2','door1','door2'],
+  dawn:['wake0','wake2','wake3'],
+  friends:['allies0','allies1','allies2'],
+  coast:['eyne3','eyne0','eyne1','hearth3'],
+};
 export function frame(key,i) {
-  if(key==='coast')return {file:'assets/crown/landfall.webp',x:100*(i%2),y:100*Math.floor(i/2),size:'204% 204%'};
-  // Earlier panels that show Fen's eyes use the pre-landfall model.
-  const before=['gate1','cells0','cells1','kiln2','crypt1','sluice1','sluice2','choir0','bridge1'].indexOf(key+i);
-  if(before>=0)return {file:'assets/crown/before.webp',x:50*(before%3),y:50*Math.floor(before/3),size:'306% 306%'};
-  const [plate,row]=key==='friends'?['door',2]:script[key].art;
-  return {file:'assets/crown/'+plate+'.webp', x:50*i, y:50*row, size:key==='dawn'?'306% 102%':'306% 306%'};
+  const {file,index,grid}=artwork(panels[key][i]);
+  const step=100/(grid-1);
+  return {file,grid,x:step*(index%grid),y:step*Math.floor(index/grid),size:grid===2?'204% 204%':'306% 306%'};
 }

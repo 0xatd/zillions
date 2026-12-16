@@ -26,8 +26,8 @@ const ally=()=>companions[journey.companion];
 const depth=()=>journey.records.length;
 
 function panel(key,i) {
-  const {file,x,y,size}=frame(key,i);
-  return `<div class="painting" style="background-image:url(${file});background-size:${size};background-position:${1+.98*x}% ${1+.98*y}%"></div>`;
+  const {file,grid,x,y,size}=frame(key,i);
+  return `<div class="painting" style="${grid===2?'aspect-ratio:16/9;':''}background-image:url(${file});background-size:${size};background-position:${1+.98*x}% ${1+.98*y}%"></div>`;
 }
 function quote(speaker,line) {
   return `<blockquote>“${line}”<cite>${speaker}</cite></blockquote>`;

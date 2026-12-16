@@ -25,18 +25,19 @@ function enamel(tone,svg) {
 const loot=['tonic','ward','thorn','brooch','boots','amber','talon','oak','blood','comet','oath','coins'];
 // An img element gets filtered when scaled down in Chromium, while a
 // repeating CSS sprite can alias at the size of a pack slot.
-function tile(sheet,index,columns,rows) {
+function tile(sheet,index,columns,rows,aspect=1) {
   const bleed=1;
   const size=100+bleed*2;
-  const left=-(index%columns)*size-bleed;
+  const width=size*aspect;
+  const left=-(index%columns)*width-(width-100)/2;
   const top=-Math.floor(index/columns)*size-bleed;
-  const style=`width:${columns*size}%;height:${rows*size}%;left:${left}%;top:${top}%`;
-  const role=sheet==='faces'||sheet==='fen-eyes'?'rc-portrait':'rc-enamel';
+  const style=`width:${columns*width}%;height:${rows*size}%;left:${left}%;top:${top}%`;
+  const role=sheet==='faces'||sheet==='reels/mark'?'rc-portrait':'rc-enamel';
   return `<span class="${role} rc-tile" aria-hidden="true"><img src="assets/crown/${sheet}.webp" style="${style}" alt="" draggable="false"></span>`;
 }
 
 export function portrait(key,eyes=0) {
-  if(key==='sniper')return tile('fen-eyes',eyes,4,1);
+  if(key==='sniper')return tile('reels/mark',eyes,2,2,16/9);
   const index=['sniper','turtle','danny','vesper'].indexOf(key);
   return tile('faces',Math.max(0,index),2,2);
 }

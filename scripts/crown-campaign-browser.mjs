@@ -28,6 +28,16 @@ const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,
 try {
   const p=await browser.newPage({viewport:{width:1366,height:768},reducedMotion:'reduce'});
   const errors=[];
+  await p.addInitScript(()=>{
+    const start=AudioBufferSourceNode.prototype.start;
+    window.dialogueSources=[];
+    AudioBufferSourceNode.prototype.start=function(...args) {
+      // The first two shots contain a synthesized bell and two recorded
+      // voices. A bell alone must never pass the campaign speech check.
+      if(this.buffer?.duration>1)window.dialogueSources.push(this);
+      return start.apply(this,args);
+    };
+  });
   p.on('pageerror',e=>errors.push(e.message));
   p.on('console',m=>{
     if(m.type()==='error' && /Shader Error|VALIDATE_STATUS|GL_INVALID/.test(m.text()))errors.push(m.text());
@@ -58,14 +68,18 @@ try {
   await action('start');
   await p.waitForFunction(()=>document.querySelector('.story-film canvas')?.width>500);
   assert.equal(await p.locator('#battle canvas').count(),0,'battle waits for the opening');
+  await p.waitForFunction(()=>window.dialogueSources.some(s=>s.context.state==='running' && s.context.currentTime>.2));
   await p.click('.story-film .pause');
+  await p.waitForFunction(()=>window.dialogueSources.at(-1).context.state==='suspended');
   assert.match(await p.textContent('.dialogue'),/city is lost/);
   await p.click('.story-film .next-line');
   assert.match(await p.textContent('.dialogue'),/sister/);
+  await p.waitForFunction(()=>window.dialogueSources.length===2);
   await p.click('.story-film .volume');
   await p.click('.story-film .volume');
   await p.keyboard.press('Escape');
   await p.click('.rc-intro button');
+  await p.waitForFunction(()=>window.dialogueSources[0].context.state==='closed');
   await p.mouse.click(680,360,{button:'right'});
   await p.keyboard.press('q');
   await p.mouse.click(670,245);
@@ -129,7 +143,9 @@ try {
   for(let i=0;i<3;i++) await action('knock');
   await action('take');
   await p.waitForFunction(()=>document.querySelector('.story-film canvas')?.width>500);
+  await p.waitForFunction(()=>window.dialogueSources.some(s=>s.context.state==='running' && s.context.currentTime>.2));
   await p.click('.story-film .pause');
+  await p.waitForFunction(()=>window.dialogueSources.at(-1).context.state==='suspended');
   assert.match(await p.textContent('.dialogue'),/Bess/);
   for(let i=0;i<3;i++)await p.click('.story-film .next-line');
   assert.match(await p.textContent('.dialogue'),/Magpie/);
@@ -145,6 +161,8 @@ try {
   await p.reload();
   await action('build-well');
   await p.waitForSelector('.rc-shore');
+  // Rill speaks as the player takes control of the coast.
+  await p.waitForFunction(()=>window.dialogueSources.some(s=>s.buffer.duration>3 && s.context.state==='running'));
   assert.match(await p.innerText('.rc-goal'),/Gather timber/);
   assert.match(await p.innerText('.rc-shore'),/Water/);
   await leave();

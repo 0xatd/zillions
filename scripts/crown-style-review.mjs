@@ -63,8 +63,11 @@ async function reviewSheet([hold, delve]) {
   label('The Last Door  /  Cover', left, art);
   ctx.drawImage(cover, left, art, 680, 384);
   label('Story  /  The River Gate', 728, art);
-  const w = book.width / 3, h = book.height / 3;
-  ctx.drawImage(book, w * story.x / 50, h * story.y / 50, w, h, 728, art, 576, 384);
+  const grid = story.grid;
+  const w = book.width / grid, h = book.height / grid;
+  const height = 576*h/w;
+  ctx.drawImage(book, (book.width-w)*story.x/100, (book.height-h)*story.y/100,
+    w, h, 728, art+(384-height)/2, 576, height);
   label('Hero portraits', right, art);
   const keys = ['sniper', 'turtle', 'danny', 'vesper'];
   const size = faces.width / 2;
