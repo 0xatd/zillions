@@ -433,7 +433,7 @@ export function shellMarkup() {
           </nav>
           <section id="cu-feature" aria-labelledby="cu-feature-name" hidden>
             <div>
-              <h2 id="cu-feature-name">Featured expedition <span>About 2 hours</span></h2>
+              <h2 id="cu-feature-name">Iron Rain <span>About 2 hours</span></h2>
               <p>Break 12 invasion fronts and defeat the Regent.</p>
             </div>
             <button type="button" id="cu-siege" aria-label="Start solo in The Long Siege">Play Long Siege</button>

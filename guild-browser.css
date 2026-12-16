@@ -33,12 +33,18 @@
       background: linear-gradient(transparent, #4263bb55);
     }
     & #cu-feature:not([hidden]) {
-      padding: 7px 10px 7px 20px; border-left: 1px solid var(--guild-line);
-      background: linear-gradient(100deg, #59276366, transparent 68%);
+      padding: 3px 4px 3px 20px; gap: 6px; border-left: 1px solid var(--guild-line); background: none;
     }
-    & #cu-feature h2 { color: #ffe29d; font: bold 18px var(--atlas-type); }
-    & #cu-feature h2 span { color: var(--guild-mint); font: 600 14px Rajdhani, sans-serif; }
-    & #cu-feature p { color: #dee7ff; font-size: 15px; }
+    & #cu-feature > div { display: flex; align-items: baseline; gap: 16px; }
+    & #cu-feature h2 { font: 700 16px Rajdhani, sans-serif; color: #ffd888; white-space: nowrap; }
+    & #cu-feature h2 span, & #cu-feature p { color: var(--atlas-muted); font: 500 15px Rajdhani, sans-serif; }
+    & #cu-feature p { margin: 0; }
+    & #cu-feature :is(#cu-siege, #cu-siege-host) {
+      padding: 5px 12px; border-color: #546ca0; color: #c7dcff; border-radius: 4px;
+      background: #24346855; font: 600 16px Rajdhani, sans-serif;
+    }
+    & #cu-feature button:hover { border-color: #a9bfff; }
+    @media (max-width: 1180px) { & #cu-feature > div { display: block; } }
     & :is(.custom-nav, .custom-list-panel) { padding: 16px 12px 12px; }
     & :is(.custom-filter-group > span, .custom-nav label, .custom-list-head, .modeeyebrow) {
       color: #9ed5ff; text-transform: uppercase; letter-spacing: .12em; font: 700 12px/1.3 Rajdhani, sans-serif;
@@ -117,8 +123,7 @@
     & #cu-play-guide strong { color: var(--guild-mint); font-size: 18px; }
     & #cu-host-visibility { color: var(--atlas-muted); font-size: 15px; }
     & :is(.custom-actions, #cu-empty) button,
-    & :is(#cu-back, #cu-settings, #cu-social-area #social-toggle, #cu-sign-in),
-    & #cu-feature :is(#cu-siege, #cu-siege-host) {
+    & :is(#cu-back, #cu-settings, #cu-social-area #social-toggle, #cu-sign-in) {
       background: var(--guild-blue); color: #f1f6ff; border: 1px solid #6c89d8;
       box-shadow: inset 0 1px #c2efff4d, 0 2px 4px #060a22a6;
       border-radius: 5px; font: 700 17px Rajdhani, sans-serif; letter-spacing: .01em;

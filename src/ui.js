@@ -22,7 +22,7 @@ import { addComputerCommanders, hasRivalTeams, isCastleBotMatch, lobbySeatLimit,
 import { customMapCatalog, roomMapName, scenarioBrief, scriptedOpponent } from './custom-map-catalog.js';
 import { canShootEnemy, combinedArmsFor } from './combined-arms.js';
 import { lastSoloDifficulty, soloProgress, soloRecord, soloSummaries } from './local-scenarios.js';
-import { soloRoutePanel, soloRouteActions, soloTrialLoss, trialPractice } from './solo-route.js';
+import { collectionName, soloRoutePanel, soloRouteActions, soloTrialLoss, trialPractice } from './solo-route.js';
 import { trialProgress } from './scenario-journey.js';
 import { updateScenarioOrders } from './scenario-orders.js';
 import { customCategory, CUSTOM_CATEGORY_LABEL } from './custom-categories.js';
@@ -1438,7 +1438,7 @@ export class UI {
     row.type = 'button';
     row.className = 'custom-map-row' + (selected ? ' selected' : '');
     const route = map.route;
-    const prefix = route && this._customFilter !== 'all' ? route.title + ' ' : '';
+    const prefix = route && this._customFilter !== 'all' ? collectionName(route) + ' ' : '';
     const step = route?.total > 1 ? `${prefix}${route.number}/${route.total} · ` : '';
     const saved = this._soloSaves?.some(save =>
       save.map.level === displayed.level && save.map.mode === displayed.mode);
@@ -1464,7 +1464,7 @@ export class UI {
   _customMapDetail(map, overline) {
     const route = map.route;
     const expedition = map.level === CASTLE_FLAGSHIP_ID;
-    const collection = expedition ? 'Expedition' : map.laneRules ? 'Lane battles' : route?.title || 'Explorations';
+    const collection = expedition ? 'Expedition' : route ? collectionName(route) : 'Explorations';
     const step = route?.total > 1 ? ` · ${route.number} of ${route.total}` : '';
     const title = expedition ? route.title : this._customMapTitle(map);
     const description = expedition ? scenarioBrief(levelById(map.level), map.mode).blurb : map.description;
