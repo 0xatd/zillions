@@ -19,7 +19,7 @@ export const HEROES = {
     ),
   },
   turtle:{
-    name:'Pell', role:'Sentinel', hp:755, mana:155, damage:40, range:2.5, speed:5, interval:.94,
+    name:'Pell', role:'Sentinel', hp:725, mana:155, damage:40, range:2.5, speed:5, interval:.94,
     passive:'Each strike cleaves other enemies within 3 tiles for half damage.',
     skills:skills(
       ['Bastion','Leap for 82 damage on landing. Stun foes for 1s.',21,6,8,3.6],
@@ -30,7 +30,7 @@ export const HEROES = {
   },
   danny:{
     name:'Nix', role:'Assassin', hp:490, mana:180, damage:24, range:6.5, speed:6.1, interval:.61,
-    passive:'Striking a cursed foe restores 12 mana and deals 35 extra damage.',
+    passive:'Striking a cursed foe restores 8 mana and deals 19 extra damage.',
     skills:skills(
       ['Nightthorn','Deal 75 damage and curse foes in a circle for 5s.',23,5,11,3.6],
       ['The Weave','Vanish for 4s. Strike to ambush for triple damage.',22,12,0,0],
@@ -49,13 +49,13 @@ export const HEROES = {
     ),
   },
   lina:{
-    name:'Mira', role:'Pyromancer', hp:475, mana:220, damage:25, range:8.5, speed:5.4, interval:.85,
+    name:'Mira', role:'Pyromancer', hp:505, mana:220, damage:25, range:8.5, speed:5.4, interval:.85,
     passive:'Spells against burning enemies deal 35% more damage.',
     skills:skills(
-      ['Flamewake','Scorch a line for 95 damage and ignite enemies for 4s.',26,5,14,1.9,true],
-      ['Cinder Garden','Burn the ground for 5s. Ignite foes and deal 32 damage each second.',36,10,12,4.5],
+      ['Flamewake','Scorch a line for 115 damage and ignite enemies for 4s.',26,5,14,1.9,true],
+      ['Cinder Garden','Burn the ground for 5s. Ignite foes and deal 38 damage each second.',36,10,12,4.5],
       ['Emberstep','Dash to safety. Deal 65 damage at your landing and slow foes for 2s.',24,9,7,3.5],
-      ['Falling Sun','Call a meteor down after 1s for 275 damage and a 1s stun.',60,27,14,4.6],
+      ['Falling Sun','Call a meteor down after 1s for 300 damage and a 1s stun.',60,27,14,4.6],
     ),
   },
   axe:{

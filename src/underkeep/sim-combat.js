@@ -1,11 +1,11 @@
-import { actor, actors, clear, closest, dist, place, walk } from './sim-field.js';
+import { actor, actors, clear, closest, dist, facing, place, walk } from './sim-field.js';
 import { emit, heal, hit, zone } from './sim-economy.js';
 import { inflict } from './sim-spells.js';
 
 const hostile=(u,v)=>v && v.hp>0 && v.side!==u.side && !v.hidden;
 
 function strike(g,u,v) {
-  u.facing=Math.atan2(v.x-u.x,v.z-u.z);
+  u.facing=facing(u,v);
   if (g.time+1e-6<u.attack+u.interval) return;
   const ambush=!!u.vanish;
   u.attack=g.time;
@@ -21,8 +21,8 @@ function strike(g,u,v) {
     if (u.key==='danny') {
       if (ambush) damage*=3;
       if (v.curse) {
-        damage+=35;
-        u.mana=Math.min(u.maxMana,u.mana+12);
+        damage+=19;
+        u.mana=Math.min(u.maxMana,u.mana+8);
       }
     }
     if (u.key==='sniper' && cover) inflict(v,'slow',2);

@@ -31,11 +31,14 @@ function activate(h,ally,submit) {
   if (key) submit({type:'use',slot:h.items.indexOf(key)});
 }
 
-function spell(h,ally,enemy,plan,submit) {
+function spell(g,h,ally,enemy,plan,submit,relaxed) {
+  if (g.time<h.nextSpell) return;
   const cast=(slot,p=h)=>{
     const s=HEROES[h.key].skills[slot];
     if (h.cd[slot] || h.level<s.level || h.mana<s.mana || (s.range && dist(h,p)>s.range+.1)) return false;
-    return submit({type:'cast',slot,x:p.x,z:p.z});
+    if (!submit({type:'cast',slot,x:p.x,z:p.z})) return false;
+    h.nextSpell=g.time+(relaxed ? 2 : 1.2);
+    return true;
   };
   const near=ally.hp && dist(h,ally)<7;
   const wounded=near && ally.hp/ally.maxHp<h.hp/h.maxHp ? ally : h;
@@ -96,7 +99,7 @@ function spell(h,ally,enemy,plan,submit) {
 
 function danger(g,h,submit) {
   const danger=g.zones.find(p=>p.kind==='danger' && p.side!==h.side && dist(p,h)<p.r+.6);
-  if (!danger || danger.end>g.time+1.1) return false;
+  if (!danger || danger.start+.35>g.time || (danger.id+h.seat+g.seed)%4===0) return false;
   const vx=h.x-danger.x, vz=h.z-danger.z;
   const home=g.bases[h.side], sign=h.side ? 1 : -1;
   // If two meteors overlap, don't flee one circle straight into the other.
@@ -134,7 +137,12 @@ function route(g,h,ally,foes) {
   if (key) return {to:key,rush:true};
   const thief=foes.find(v=>v.keys && dist(h,v)<20);
   if (thief) return {to:thief};
-  if (ally.keys && dist(h,ally)<10 && foes.some(v=>dist(v,ally)<13)) return {to:ally,escort:true};
+  // Peel for a threatened partner. Stay near a human teammate on the move
+  // so they can choose a route without having to ping every turn.
+  const underFire=ally.hitAt>g.time-3 && dist(h,ally)<18;
+  const leading=!g.bots[ally.seat] && dist(home,ally)>6 &&
+    (ally.moving || ally.attack>g.time-3 || g.shrines.some(s=>s.side!==h.side && dist(ally,s)<s.r));
+  if (ally.hp && (underFire || leading || (ally.keys && dist(h,ally)<10))) return {to:ally,escort:true};
   const camp=closest(g.camps,h,c=>c.kind==='key' && c.alive);
   if (camp) return {to:camp};
   const preparing=closest(g.camps,h,c=>c.kind==='key' && c.respawn<10);
@@ -150,17 +158,23 @@ function route(g,h,ally,foes) {
   return {to:closest(g.camps,h,c=>c.kind==='key' && dist(c,home)<30)};
 }
 
-function threat(g,h,plan,foes) {
+function threat(g,h,plan,foes,relaxed) {
   const rivalHome=g.bases[1-h.side];
   const possible=v=>dist(v,rivalHome)>8.8 || v.treasure;
   const carrier=foes.find(v=>v.treasure);
   if (carrier) return carrier;
-  const thief=foes.find(v=>v.keys && possible(v) && dist(h,v)<16);
+  if (relaxed) {
+    const nearby=closest(g.units,h,u=>u.hp && u.side===2 && u.camp===plan.to.id,9);
+    if (nearby) return nearby;
+  }
+  const thief=foes.find(v=>v.keys && possible(v) && dist(h,v)<(relaxed ? 8 : 16));
   if (thief) return thief;
-  const foe=closest(foes,h,possible,Math.max(9,h.range+1));
+  const foe=closest(foes,h,possible,relaxed ? Math.max(5,h.range) : Math.max(9,h.range+1));
   if (foe) return foe;
   const bodyguard=closest(g.units,h,u=>u.side===1-h.side && !u.hidden && u.hp,6);
   if (bodyguard) return bodyguard;
+  const support=plan.escort && closest(g.units,h,u=>u.hp && u.side===2 && dist(u,plan.to)<10,12);
+  if (support) return support;
   const camp=closest(g.units,h,u=>u.hp && u.camp===plan.to.id,14);
   if (camp) return camp;
   if (plan.to===g.vault) return g.units.find(u=>u.kind==='boss');
@@ -168,16 +182,17 @@ function threat(g,h,plan,foes) {
 }
 
 export function botTick(g,h,order) {
-  if (!h.hp || h.stun || h.taunt || (g.steps+h.seat*2+g.seed)%7!==0) return;
+  const relaxed=g.practiceSeat>=0 && g.heroes[g.practiceSeat].side!==h.side;
+  if (!h.hp || h.stun || h.taunt || (g.steps+h.seat*3+g.seed)%(relaxed?16:10)!==0) return;
   const submit=cmd=>order(g,h.seat,cmd);
   const ally=g.heroes[h.seat^1];
   const foes=g.heroes.filter(v=>v.side!==h.side && v.hp && visible(g,h.seat,v));
   shop(h,submit);
-  activate(h,ally,submit);
+  if (!relaxed || h.hp<h.maxHp*.5) activate(h,ally,submit);
   const plan=route(g,h,ally,foes);
-  if (danger(g,h,submit)) return;
-  const enemy=threat(g,h,plan,foes);
-  spell(h,ally,enemy && clear(g,h,enemy) ? enemy : null,plan,submit);
+  if (!relaxed && danger(g,h,submit)) return;
+  const enemy=threat(g,h,plan,foes,relaxed);
+  spell(g,h,ally,enemy && clear(g,h,enemy) ? enemy : null,plan,submit,relaxed);
   if (!plan.retreat && !plan.rush && enemy?.hp) {
     submit({type:'attack',target:enemy.id});
     return;

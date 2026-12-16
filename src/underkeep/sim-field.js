@@ -2,6 +2,9 @@ import { WIDTH, DEPTH } from './map.js';
 
 export const STEP = 1/20;
 export const dist = (a,b) => Math.sqrt((a.x-b.x)**2+(a.z-b.z)**2);
+// atan2 implementations can differ in the last bit. Quantize the visual
+// angle at the source so it can safely participate in network checksums.
+export const facing = (a,b) => Math.round(Math.atan2(b.x-a.x,b.z-a.z)*1e6)/1e6 || 0;
 export const place = ({x,z}) => ({x,z});
 export const actor = (g,id) => id >= 1 && id <= 4 ? g.heroes[id-1] : g.units.find(u=>u.id===id);
 export const actors = g => g.heroes.concat(g.units);
@@ -129,7 +132,7 @@ export function walk(g,u,to) {
   if (d < .04) return false;
   const speed = u.speed * (u.slow ? .55 : 1) * (u.haste ? 1.35 : 1) * (u.treasure ? .55 : 1);
   const next=direction(u,target,speed*STEP);
-  u.facing=Math.atan2(target.x-u.x,target.z-u.z);
+  u.facing=facing(u,target);
   u.x=next.x;
   u.z=next.z;
   u.moving=true;
@@ -150,7 +153,7 @@ export function slide(g,u,to,range) {
     next=direction(start,target,low);
   }
   if (dist(next,start)<.08) return false;
-  u.facing=Math.atan2(next.x-u.x,next.z-u.z);
+  u.facing=facing(u,next);
   u.x=next.x;
   u.z=next.z;
   return true;

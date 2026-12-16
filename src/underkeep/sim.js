@@ -15,9 +15,10 @@ const defaults=['sniper','turtle','danny','vesper'];
 
 // This is the complete match state, including any bot decisions that span
 // multiple ticks. Use IDs rather than persistent references to game objects.
-export function createMatch({seed=42,keys=[],bots=[]}={}) {
+export function createMatch({seed=42,keys=[],bots=[],practiceSeat=-1}={}) {
   const g={
     ...layout(), seed:seed>>>0, steps:0, time:0, lastId:100, seq:0,
+    practiceSeat:Number.isInteger(practiceSeat) && practiceSeat>=0 && practiceSeat<4 ? practiceSeat : -1,
     bots:defaults.map((_,i)=>bots[i]===undefined ? i!==0 : !!bots[i]),
     heroes:[], units:[], zones:[], drops:[], events:[], pings:[null,null],
     bank:[0,0], outcome:null,
@@ -51,8 +52,8 @@ export function order(g,seat,cmd) {
     return true;
   }
   if (!h.hp) return reject(h,'Wait for respawn');
-  if (h.stun || h.taunt) return reject(h,h.stun?'Stunned':'Taunted');
   if (type==='cast' || (type==='dodge' && coords)) {
+    if (h.stun || h.taunt) return reject(h,h.stun?'Stunned':'Taunted');
     const done=type==='cast' ? cast(g,h,slot,x,z) : dodge(g,h,point(x,z));
     if (done) {
       g.units=g.units.filter(u=>u.hp>0);

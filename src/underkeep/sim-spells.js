@@ -1,5 +1,5 @@
 import { HEROES } from './heroes.js';
-import { actor, actors, clear, direction, dist, place, point, slide } from './sim-field.js';
+import { actor, actors, clear, direction, dist, facing, place, point, slide } from './sim-field.js';
 import { emit, heal, hit, protect, reject, zone } from './sim-economy.js';
 
 export const dashes={ sniper:1,turtle:0,danny:3,lina:2,axe:3 };
@@ -64,7 +64,7 @@ export function cast(g,h,slot,x,z) {
     } else {
       p=direction(h,target,skill.range,!!skill.line);
       if (!skill.line && !clear(g,h,p)) return reject(h,'Wall in the way');
-      h.facing=Math.atan2(p.x-h.x,p.z-h.z);
+      h.facing=facing(h,p);
     }
   }
   h.mana-=skill.mana;
@@ -114,7 +114,7 @@ export function cast(g,h,slot,x,z) {
       if (slot===3) zone(g,'heal',h,p,skill.radius,6).power=power;
       break;
     case 'lina':
-      if (slot===0) { damage(95); affect('burn',4); }
+      if (slot===0) { damage(115); affect('burn',4); }
       if (slot===1) zone(g,'burn',h,p,skill.radius,5).power=power;
       if (slot===2) { damage(65); affect('slow',2); }
       if (slot===3) zone(g,'danger',h,p,skill.radius,1).power=power;
@@ -153,12 +153,12 @@ export function zonesTick(g) {
       }
       if (p.kind==='slow') inflict(u,'slow',.6);
       if (p.kind==='burn') {
-        hit(g,source,u,32*p.power*(u.burn?1.35:1));
+        hit(g,source,u,38*p.power*(u.burn?1.35:1));
         inflict(u,'burn',2);
       }
       if (p.kind==='danger') {
         const warden=source.kind==='boss';
-        hit(g,source,u,warden ? p.damage : 275*p.power*(u.burn?1.35:1));
+        hit(g,source,u,warden ? p.damage : 300*p.power*(u.burn?1.35:1));
         inflict(u,'stun',warden ? .6:1);
       }
     }

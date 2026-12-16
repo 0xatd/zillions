@@ -2,7 +2,7 @@ import { actor, closest, dist, place, clear, STEP } from './sim-field.js';
 import { body, emit, gain, TEAMS } from './sim-economy.js';
 
 export const LIMIT=900;
-const KEY_INTERVAL=120;
+const KEY_INTERVAL=150;
 const MONSTERS={
   brute:['Chainbound',1520,15,2.5,2.5,1.4,1.05],
   raider:['Delver',580,8,2.1,3.5,1.25,.64],
