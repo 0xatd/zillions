@@ -103,7 +103,7 @@ function brief() {
     'The woman points to a boat token in his pocket. “Where did you find my fare?”':
     'The woman sees the paper boat. “Do you live over the pear tree? I used to see your light.”'):
     key==='warden'?(journey.route[4]==='choir'?
-      'His green cloak is still wound around the bell. For the first time in his life Fen approaches a gate without the colors of the watch.':
+      'Someone behind him calls, “All clear?” Fen feels the torn hem of his cloak. “Give me a minute.” He turns to check.':
       'Around his wrist Fen wears a piece of the rope the two sisters held for him.'):'';
   page('brief',`<div class="art">${panel(key,0)}
     <div class="caption"><small>${m.place}</small>
