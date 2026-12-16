@@ -301,7 +301,9 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     select(button);
   });
   on(modal,'cancel',event=>{event.preventDefault();menu();});
-  on(root,'pointerover',event=>{
+  // The mission brief may leave a stationary cursor over a new tile.
+  // Wait for deliberate movement so an automatic tooltip cannot hide dialogue.
+  on(root,'pointermove',event=>{
     const button=event.target.closest('button');
     if (button && event.pointerType==='mouse' && button!==tipped) showTip(button);
   });
