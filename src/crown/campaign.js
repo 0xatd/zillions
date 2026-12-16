@@ -2,7 +2,7 @@ import { campaignPosition, campaignStops, chapterName } from './chapters.js';
 import { loadPaint } from './paint.js';
 import { doorKnock } from './command-audio.js';
 import { script, companions, paths, frame } from './chronicle.js';
-import { ITEMS, POWERS } from './sim-gear.js';
+import { ITEMS, KEY_GIFTS, POWERS } from './sim-gear.js';
 import { emblem, equipment } from './command-art.js';
 import { library, newRun, activeRoom, stage, proceed, offers, difficulties, missionSetup, record } from './journey.js';
 
@@ -115,7 +115,7 @@ function brief() {
       <p class="tip">${m.tip}</p>
       <div class="company">${panel('friends',c.panel)}
       <div><strong>${c.name} <span>· ${c.role}</span></strong><p>${c.ability}</p></div></div>
-      ${first?`<p>${c.bond}</p>`:kit()}
+      ${first?`<p>${c.bond}</p><p class="aside"><strong>First key</strong> · West makes arrows bounce off slowed foes. East gives Dodge a blast that heals you.</p>`:kit()}
       ${pack()}
       <div class="actions">${next('start',first?'Break out':'Enter room')}${levelPicker()}</div>
     </div>`);
@@ -131,6 +131,7 @@ function pack() {
 function kit() {
   const {level,gold}=journey.carry;
   const names=journey.powers.map(key=>POWERS.find(p=>p.key===key).name);
+  if (journey.gift) names.unshift(KEY_GIFTS[journey.gift].name);
   return `<small>Fen &nbsp; / &nbsp; Level ${level} &nbsp; / &nbsp; ${gold} gold</small><p class="aside">${names.join(' · ')}</p>`;
 }
 
@@ -170,6 +171,7 @@ function aftermath() {
         <strong>${clock(r.time)} &nbsp; · &nbsp; ${r.kills} kills &nbsp; · &nbsp; ${r.deaths} deaths</strong>
         <p>${r.gold} gold earned &nbsp; · &nbsp; ${shelf.saved?'Progress saved':'Room complete'}</p>
       </div>
+      ${key==='cells' && journey.gift?`<p><strong>${KEY_GIFTS[journey.gift].name}</strong> · ${KEY_GIFTS[journey.gift].detail}</p>`:''}
       ${key==='gate' && journey.carry?.items.length?pack():''}
       <div class="actions">${next(key==='warden'?'knock':'take',action)}</div>
     </div>`);

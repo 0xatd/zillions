@@ -1,7 +1,8 @@
+import { inStrike, jailerGoal } from './sim-jailers.js';
 import { makeRNG } from '../utils.js';
 import { build, dist, settle, summonPoint, visible, walk } from './sim-field.js';
 import { spawn, hit, strike } from './sim-combat.js';
-import { emit, heal, protect, refreshStats, savedItems, POWERS } from './sim-gear.js';
+import { emit, heal, protect, refreshStats, savedItems, KEY_GIFTS, POWERS } from './sim-gear.js';
 
 // Room geometry is also the collision map. Every entry gives the center
 // and full extents of one wall, pillar, furnace or raised walkway.
@@ -76,6 +77,7 @@ export function dungeon(g,options) {
   g.pickups=[];
   g.traps=[];
   g.rescues=1;
+  if (g.room!=='cells' && Object.hasOwn(KEY_GIFTS,options.gift)) g.gift=options.gift;
   g.nextWave=0;
   g.cap=g.defenders=1;
   g.waves=bridge ? 3 : 0;
@@ -127,8 +129,12 @@ function group(g,rng,x,z,n) {
 
 function challenge(g,rng,x,z) {
   const crypt=g.room==='crypt', kiln=g.room==='kiln';
-  const guard=foe(g,'champion',x,z,crypt ? 2900 : kiln ? 2950 : 1450);
+  const guard=foe(g,'champion',x,z,crypt ? 2900 : kiln ? 2950 : 2250);
   guard.keyBearer=g.room==='cells';
+  if (guard.keyBearer) {
+    guard.jailer=x<40 ? 'chain' : 'toll';
+    guard.name=x<40 ? 'The Turnkey' : 'The Ringer';
+  }
   for (const sign of [-1,1]) {
     const u=foe(g,crypt ? 'mage' : kiln ? 'brute' : 'raider',x+sign*3,z+1);
     if (crypt) {
@@ -149,7 +155,10 @@ export function enter(g,options) {
   const rand=makeRNG(g.rng);
   g.total={cells:2,kiln:3,crypt:2,sluice:3,choir:3,bridge:3,warden:1}[g.room];
   if (g.room==='cells') {
-    group(g,rand,40,44,3);
+    const flank=rand()<.5 ? -1 : 1;
+    foe(g,'mage',40+flank*4,41.75);
+    foe(g,'scout',40-flank*3.5,41.5);
+    foe(g,rand()<.5 ? 'brute' : 'raider',40,41.75);
     for (const u of g.units) if (u.side) u.cellPatrol=true;
     challenge(g,rand,21,37);
     challenge(g,rand,59,21);
@@ -241,13 +250,16 @@ function regroup(g,c) {
 // Companions read the same telegraphs as Fen. Pick the shortest clear
 // step out of the danger, avoiding every overlapping warning circle.
 function sidestep(g,c,dt) {
-  if (c.key==='turtle' && c.shield>120) return false;
+  const strike=g.units.find(u=>u.hp && u.strike && inStrike(u.strike,c,1))?.strike;
+  if (!strike && c.key==='turtle' && c.shield>120) return false;
   const danger=g.zones.find(z=>z.side && z.until-g.time<1.1 && dist(z,c)<z.r+.75);
-  if (!danger) return false;
+  if (!danger && !strike) return false;
   let best,score=Infinity;
   for (let i=0;i<12;i++) {
-    const a=i*Math.PI/6, r=danger.r+1.3;
-    const p={x:danger.x+r*Math.cos(a),z:danger.z+r*Math.sin(a)};
+    const a=i*Math.PI/6, r=strike ? Math.max(2,Math.min(7,(strike.until-g.time)*c.speed)) : danger.r+1.3;
+    const origin=strike ? c : danger;
+    const p={x:origin.x+r*Math.cos(a),z:origin.z+r*Math.sin(a)};
+    if (strike && inStrike(strike,p,.75)) continue;
     if (!visible(g,c,p) || g.zones.some(z=>z.side && dist(p,z)<z.r+.75)) continue;
     // Avoid trying to pass directly through Fen to reach a safe tile.
     const dx=p.x-c.x, dz=p.z-c.z;
@@ -312,13 +324,19 @@ function collect(g) {
   g.pickups=g.pickups.filter(p=>{
     if (dist(p,h)>p.r) return true;
     if (p.kind==='heart' && h.hp===h.maxHp && h.mana===h.maxMana) return true;
-    let amount,text;
+    let amount,text,earnedGift;
     if (p.kind==='key') {
       g.count++;
       amount=1;
       text='Key recovered · '+g.count+'/2';
       for (const friend of [h,g.companion]) heal(friend,85);
       if (g.count===1) {
+        if (p.gift) {
+          earnedGift=g.gift=p.gift;
+          const gift=KEY_GIFTS[p.gift];
+          text=gift.name+' · '+gift.detail;
+          h.cd[0]=h.dodgeCd=0;
+        }
         // Opening the cell alerts the patrol in the central corridor.
         for (const x of [36,40,44]) foe(g,x===40?'brute':'scout',x,32).pursue=true;
         emit(g,'wave',p,{text:'A patrol heard the lock'});
@@ -334,7 +352,7 @@ function collect(g) {
       h.earned+=amount;
       text='Hidden purse · +65 gold';
     }
-    emit(g,'pickup',p,{kind:p.kind,text,amount});
+    emit(g,'pickup',p,{kind:p.kind,text,amount,...(earnedGift ? {gift:earnedGift} : {})});
     return false;
   });
 }
@@ -363,8 +381,16 @@ function guards(g,foes) {
     g.count=next;
   }
   const progress=g.count+'/'+g.total+(keys ? ' keys' : ' guards');
+  if (keys) {
+    const engaged=alive.find(u=>u.strike) || alive.find(u=>u.openUntil>g.time) ||
+      alive.find(u=>u.jailer && u.hitAt+4>g.time && dist(g.hero,u)<14 && visible(g,g.hero,u));
+    if (engaged) return mark(g,engaged,...jailerGoal(g,engaged));
+  }
   const key=closest(g.hero,g.pickups.filter(p=>p.kind==='key'));
-  if (key) return mark(g,key,'Take the key','Walk over the fallen jailer’s key.',progress);
+  if (key) {
+    const gift=!g.count && KEY_GIFTS[key.gift];
+    return mark(g,key,gift?'Take '+gift.name:'Take the key',gift?gift.detail:'Walk over the fallen jailer’s key.',progress);
+  }
   if (keys && !g.count) {
     const patrol=closest(g.hero,foes.filter(u=>u.cellPatrol));
     if (patrol && dist(g.hero,patrol)<16) {
@@ -375,7 +401,7 @@ function guards(g,foes) {
   if (!chief) return;
   const ward=closest(g.hero,foes.filter(u=>u.wardFor===chief.id));
   if (ward) return mark(g,ward,'Break the ward','Defeat the mages protecting the captain.',progress);
-  if (keys) mark(g,chief,'Defeat the jailer','Each jailer carries a key to the north gate.',progress);
+  if (keys) mark(g,chief,...jailerGoal(g,chief));
   else if (g.room==='kiln') mark(g,chief,'Break the forge guard','Leave the red circles before the vents erupt.',progress);
   else mark(g,chief,'Defeat the captain','Strike now that the ward is broken.',progress);
 }

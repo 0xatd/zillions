@@ -77,11 +77,17 @@ test('a new lane only needs a cue when Fen is away from the action',()=>{
   assert.equal(nearby.step(false),'');
 });
 
-test('Lockup guides the first jailer and dropped key only',()=>{
+test('Lockup waits for an opening shot before guiding the player to the jailer and key',()=>{
   const siege=gate();
   siege.outcome='won';
   const g=createBattle(...missionSetup(proceed(record(newRun(0),siege))));
   const coach=planning(g);
+  advance(g,10);
+  assert.equal(g.hero.kills+g.hero.assists,0,'Fen chooses when the first fight starts');
+  assert.equal(coach.step(false),'rain');
+  assert.ok(order(g,{type:'cast',slot:0,x:40,z:41.5}));
+  assert.equal(coach.step(false),'','the first cast dismisses the lesson');
+  assert.ok(order(g,{type:'attack',x:40,z:43}));
   advance(g,10);
   assert.equal(coach.step(false),'locate');
   coach.used('locate');

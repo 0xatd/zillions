@@ -29,6 +29,11 @@ export function savedItems(items) {
   return pack;
 }
 
+export const KEY_GIFTS = {
+  chain:{name:'Briar Chain',slot:0,detail:'Arrows hitting slowed foes bounce to two more enemies.'},
+  toll:{name:'Hollow Bell',slot:4,detail:'Dodge blasts nearby foes on landing and heals up to 80 health.'},
+};
+
 export const POWERS = [
   {key:'bloom',name:'Double Bloom',slot:0,detail:'Thorn Rain bursts a second time after 1s.'},
   {key:'frost',name:'Rime Vines',slot:0,detail:'Thorn Rain roots enemies for 2s on impact.'},

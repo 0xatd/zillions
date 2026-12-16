@@ -11,6 +11,7 @@ const chords = {
   capture:[330,494,659], saved:[523,659], streak:[440,659,880], boss:[110,147,110],
   win:[294,440,587,740,880], loss:[293,261,220,164,147], dodge:[290,188],
   use:[660,880], sell:[784,524], order:[360], notice:[159,139],
+  chain:[147,185,220], toll:[294,293,440], slam:[87,65], shatter:[587,880,1175], nova:[440,659,1320], ricochet:[784,988],
   key:[880,1318,1760], open:[147,220,293,440], heart:[523,659,784],
 };
 
@@ -192,6 +193,11 @@ export function battleAudio(g, settings, spellKeys) {
     } else if (event.type==='ally' && delve) {
       if (event.target) sample(g.companion.key,'cast',companionSpells[g.companion.key],.82);
       else cue(g.companion.hp<=0?'notice':'respawn');
+    } else if (event.type==='windup') cue(event.kind);
+    else if (event.type==='block' && gate('block',.25)) sample('turtle','contact',null,.54);
+    else if (event.type==='slam') {
+      sample('turtle','contact',null,.95);
+      cue(event.dodged?'open':'slam');
     } else if (event.type==='pickup') cue(event.kind);
     else if (event.type==='breach' && delve) cue('open');
     else cue(event.type);

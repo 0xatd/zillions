@@ -1,3 +1,5 @@
+import { patrolAction, pursuit } from './sim-patrol.js';
+import { resolveStrike, windUp } from './sim-jailers.js';
 import { point, dist, reach, walk, dash, settle, visible } from './sim-field.js';
 import { emit, reject, heal, protect, skills, refreshStats } from './sim-gear.js';
 
@@ -15,7 +17,7 @@ const TROOPS = {
   champion: [550,38,1.1,2.4,3.05,1.02],
   boss:     [1850,58,1.25,2.9,2.55,1.36],
 };
-const NAMES = { raider:'Raider', scout:'Scout', brute:'Brute', mage:'Tidecaller',
+const NAMES = { raider:'Raider', scout:'Skimmer', brute:'Shellback', mage:'Tidecaller',
   champion:'Captain', boss:'The Drowned', keep:'Keep', tower:'Tower' };
 
 export function spawn(g,kind,x,z,lane=1) {
@@ -76,7 +78,7 @@ function defeat(g,attacker,u) {
     h.goal=h.target=null;
     h.streak=h.vanishUntil=0;
     h.deaths++;
-    const killer = (attacker.kind==='boss' && g.mission.bossName) || NAMES[attacker.kind] || 'Horde';
+    const killer = attacker.name || (attacker.kind==='boss' && g.mission.bossName) || NAMES[attacker.kind] || 'Horde';
     emit(g,'down',h,{killer,text:killer + ' defeated you'});
     return;
   }
@@ -87,7 +89,8 @@ function defeat(g,attacker,u) {
     return;
   }
   if (!u.side) return;
-  if (u.keyBearer) g.pickups.push({kind:'key',id:++g.lastId,x:u.x,z:u.z,r:2.5});
+  if (u.smashAt>g.time) g.zones=g.zones.filter(z=>z.id!==u.id);
+  if (u.keyBearer) g.pickups.push({kind:'key',gift:u.jailer,id:++g.lastId,x:u.x,z:u.z,r:2.5});
   const elite = u.kind==='champion' || u.kind==='boss';
   if (u.kind==='boss') g.stats.bosses++;
   if (u.kind==='champion') g.stats.captains++;
@@ -113,6 +116,7 @@ export function hit(g,source,u,damage,critical=false) {
   if (!u.hp || u.evadeUntil>g.time) return;
   if (u.side && u.kind==='keep' && !g.structures.some(s=>s.kind==='gate' && !s.hp)) return;
   if ((u.kind==='champion' || u.kind==='boss') && g.units.some(guard=>guard.hp && guard.wardFor===u.id)) damage*=.35;
+  if (u.strike) damage*=.3;
   const n = Math.round(damage);
   const blocked = Math.min(u.shield || 0,n);
   u.shield = (u.shield || 0) - blocked;
@@ -160,15 +164,40 @@ export function strike(g,u,v) {
     if (u.key==='sniper' && u.hidden && !v.w) v.slowUntil=Math.max(v.slowUntil || 0,g.time+2);
     u.hidden=false;
   }
+  // A raider catches the first frontal arrow on its shield. Thorn Rain
+  // makes it lower its guard, as does circling around behind it.
+  if (g.room && u===g.hero && v.kind==='raider' && !v.blocked && !(v.slowUntil>g.time) &&
+      (u.x-v.x)*Math.sin(v.facing)+(u.z-v.z)*Math.cos(v.facing)>0) {
+    v.blocked=true;
+    damage*=.45;
+    emit(g,'block',v,{target:v.id});
+  }
   // Pell's heavy strike cleaves close ranks and breaks fortifications.
   const heavy=u===g.hero && u.key==='turtle';
   const dealt = hit(g,u,v,heavy && v.w ? damage*1.4 : damage,critical);
+  if (dealt && u===g.hero && g.gift==='chain' && v.slowUntil>g.time) ricochet(g,v,damage);
   if (dealt && heavy) {
     for (const other of g.units) {
       if (other.side && other!==v && dist(other,u)<=3.5) hit(g,u,other,damage*.72);
     }
   }
   if (dealt && u.drain && !v.w) heal(u,Math.round(dealt*u.drain));
+}
+
+// Subsequent hops are spell hits. They neither steal life nor advance
+// the bow's fourth-shot counter. Never bounce through a wall or the mist.
+function ricochet(g,first,damage) {
+  const seen=[first];
+  let from=first;
+  for (let i=0;i<2;i++) {
+    const next=g.units.filter(u=>u.hp && u.side && !u.hidden && !seen.includes(u) &&
+      dist(from,u)<=6 && visible(g,from,u)).sort((a,b)=>dist(from,a)-dist(from,b))[0];
+    if (!next) break;
+    emit(g,'ricochet',next,{fromX:from.x,fromZ:from.z,target:next.id});
+    hit(g,g.hero,next,damage*.8);
+    seen.push(next);
+    from=next;
+  }
 }
 
 function area(g,h,center,radius,power,extra) {
@@ -202,6 +231,13 @@ export function dodge(g,cmd) {
   h.evadeUntil=g.time+.45;
   h.dodgeCd=6;
   emit(g,'dodge',h,{fromX,fromZ});
+  if (g.gift==='toll') {
+    let count=0;
+    area(g,h,h,6,104,()=>count++);
+    const before=h.hp;
+    heal(h,20*Math.min(4,count));
+    emit(g,'nova',h,{r:6,amount:h.hp-before});
+  }
   return true;
 }
 
@@ -242,7 +278,16 @@ export function cast(g,cmd) {
     if (i===0 && has('bloom')) g.zones.push({...p,r,kind:'bloom',side:0,until:g.time+1});
   };
   if (h.key==='sniper') {
-    if (i===0) thorns(center);
+    if (i===0) {
+      thorns(center);
+      for (const u of g.units) {
+        if (!(u.openUntil>g.time) || dist(center,u)>r+u.radius*.5 || !visible(g,center,u)) continue;
+        u.openUntil=0;
+        emit(g,'shatter',u,{r:6});
+        hit(g,h,u,u.maxHp*.26,true);
+        area(g,h,u,6,130);
+      }
+    }
     if (i===1) {
       dash(g,center,skill.range);
       h.evadeUntil=g.time+.35;
@@ -412,6 +457,7 @@ export function towersTick(g) {
 }
 
 function telegraph(g,u,v) {
+  if (u.jailer) return;
   const boss=u.kind==='boss', mage=u.kind==='mage';
   if (g.time<u.nextSpell || (!boss && !mage && u.kind!=='champion')) return;
   const radius=boss ? 4.5 : mage ? 2.8 : 3.4;
@@ -448,7 +494,8 @@ export function zonesTick(g) {
     } else if (zone.side===0) {
       for (const u of g.units) if (u.side && dist(u,zone)<zone.r && visible(g,zone,u)) u.slowUntil=g.time+1;
     } else if (zone.until<=g.time) {
-      for (const u of g.units) if (!u.side && u.hp>0 && dist(u,zone)<zone.r) hit(g,zone,u,zone.damage);
+      for (const u of g.units) if (!u.side && u.hp>0 && dist(u,zone)<zone.r &&
+        (zone.kind!=='brute' || visible(g,zone,u))) hit(g,zone,u,zone.damage);
     }
   }
   g.zones=g.zones.filter(z=>z.until>g.time);
@@ -497,7 +544,11 @@ function frontline(g,u) {
 
 export function troopTick(g,u,dt) {
   u.moving=false;
-  if (!u.hp || u.stunUntil>g.time || u.kind==='wagon') return;
+  if (!u.hp || u.kind==='wagon') return;
+  if (u.strike) return resolveStrike(g,u,hit);
+  if (u.stunUntil>g.time || u.openUntil>g.time) return;
+  if (u.jailer && windUp(g,u)) return;
+  if (g.room && pursuit(g,u,dt)) return;
   const hold=g.mission.kind==='hold', siege=g.mission.kind==='siege';
   const leash=u.side ? (u.sentry ? 13 : 7.5) : hold ? 6 : 9;
   const taunt=u.tauntBy===g.companion?.id && g.companion ? g.companion : g.hero;
@@ -514,6 +565,7 @@ export function troopTick(g,u,dt) {
   const dest = target || frontline(g,u);
   if (!dest) return;
   if (dest.id && visible(g,u,dest)) {
+    if (g.room && patrolAction(g,u,dest,dt)) return;
     if (dist(u,dest)<12) telegraph(g,u,dest);
     if (reach(u,dest)<=u.range) { strike(g,u,dest); return; }
   }

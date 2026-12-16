@@ -47,7 +47,7 @@ export const script = {
   cells:{
     title:'The Lockup',place:'Beneath the River Gate',art:['lockup',0],
     goal:'Defeat the two jailers, collect their keys and reach the north door.',
-    tip:'Walk over each dropped key. Pick up gold and healing on the way. Your companion can get you back on your feet once per room.',
+    tip:'Dodge the chain or slip inside the bell’s ring. Each miss recharges Thorn Rain. Cast it on the exposed jailer to break his guard.',
     shots:[
       'Fen wakes to water against his cheek. A scrap of his green cloak hangs from a crack overhead. A hand reaches through the bars.',
       'At the north door, Fen’s hands shake so badly the keys rattle against the lock. The hand that reached through the bars steadies his.',

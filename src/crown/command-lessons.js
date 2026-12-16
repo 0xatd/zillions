@@ -50,10 +50,11 @@ export function lessons(g, spell, starter, seen = new Set()) {
     }
   }
 
-  const order = gate ? ['rain','move','lane','shop'] : ['key','locate','shop'];
+  const order = gate ? ['rain','move','lane','shop'] : ['key','locate','rain','shop'];
   function step(busy) {
     observe();
-    const danger = h.hp < h.maxHp * .4 || h.hitAt + 1.5 > g.time ||
+    const danger = (!gate && g.units.some(u => u.strike || u.openUntil > g.time)) ||
+      h.hp < h.maxHp * .4 || h.hitAt + 1.5 > g.time ||
       g.zones.some(z => z.side === 1 && Math.hypot(h.x-z.x,h.z-z.z) <= z.r + 1) ||
       (gate && (g.keep.hp < g.keep.maxHp * .35 || breached(g)));
     if (busy || danger || g.outcome) return clear();
