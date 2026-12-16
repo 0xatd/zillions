@@ -192,6 +192,26 @@ export function settle(g,u) {
   }
 }
 
+// Near a sealed gate the nearest patch of floor can be on the wrong side.
+// Keep normal spawns intact, but anchor a stranded summon to its caller's room.
+export function summonPoint(g,caller,x,z) {
+  const p={x,z,side:caller.side};
+  settle(g,p);
+  const cells=distanceField(grid(g,caller.side),caller);
+  if (cells[at(p)]) return p;
+  let best=caller, nearest=Infinity;
+  for (let i=0;i<cells.length;i++) {
+    if (!cells[i]) continue;
+    const col=i%WIDTH, row=Math.floor(i/WIDTH);
+    const distance=(col-x)**2+(row-z)**2;
+    if (distance<nearest) {
+      best={x:col,z:row};
+      nearest=distance;
+    }
+  }
+  return best;
+}
+
 function route(map,u,goal) {
   const cells = distanceField(map,goal), start=at(u);
   if (cells[start] <= 1) return null;

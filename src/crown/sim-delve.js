@@ -1,5 +1,5 @@
 import { makeRNG } from '../utils.js';
-import { build, dist, settle, visible, walk } from './sim-field.js';
+import { build, dist, settle, summonPoint, visible, walk } from './sim-field.js';
 import { spawn, hit, strike } from './sim-combat.js';
 import { emit, heal, protect, refreshStats, ITEMS, POWERS } from './sim-gear.js';
 
@@ -495,7 +495,8 @@ function gaoler(g,foes) {
     boss.nextSpell=g.time+.3;
     boss.interval-=.12;
     for (const dx of [-6,6]) {
-      const guard=foe(g,boss.phase===1 ? 'brute' : 'mage',boss.x+dx,boss.z+1,1030);
+      const p=summonPoint(g,boss,boss.x+dx,boss.z+1);
+      const guard=foe(g,boss.phase===1 ? 'brute' : 'mage',p.x,p.z,1030);
       guard.wardFor=boss.id;
       guard.pursue=true;
     }
