@@ -24,7 +24,7 @@ export function deck() {
       <div class="rc-powers">${[0,1,2,3,4].map(n=>`
         <button class="rc-power" data-skill="${n}"><i></i><kbd></kbd><b></b><small></small></button>`).join('')}</div>
       <div class="rc-pack"></div>
-      <button class="rc-shop" aria-expanded="false">${equipment('coins')}<span>Shop <kbd></kbd></span><b></b></button>
+      <button class="rc-shop" aria-expanded="false" aria-controls="uk-shop">${equipment('coins')}<span>Shop <kbd></kbd></span><b></b></button>
     </div>
   </div>`;
 }
@@ -33,9 +33,14 @@ export function carry(h) {
   return h.treasure ? 'Treasure' : h.keys===1 ? '1 key' : h.keys ? h.keys+' keys' : '';
 }
 
+export function labelButton(el,text) {
+  if (el.getAttribute('aria-label')!==text) el.setAttribute('aria-label',text);
+}
+
 const readyText=cd=>cd<=0?'':cd<1?cd.toFixed(1):Math.ceil(cd);
 export function binder(root) {
   const q=s=>root.querySelector(s);
+  const follow=q('.rc-hero'), store=q('.rc-shop');
   const portrait=q('.rc-hero .rc-face'), heroName=q('.rc-name strong'), status=q('.rc-name span');
   const countdown=q('.rc-fallen'), aim=q('.rc-aim'), back=q('.rc-return');
   const gold=q('.rc-shop b'), inventory=q('.rc-pack'), layer=q('.rc-hud');
@@ -50,12 +55,11 @@ export function binder(root) {
     write(heroName,h.name);
     write(q('.rc-shop kbd'),label('build'));
     write(back.lastElementChild,'Follow '+h.name+' · '+label('camera_center'));
-    powers.forEach(({el,image,hotkey,title},n)=>{
+    powers.forEach(({image,hotkey,title},n)=>{
       const spell=skill(h,n);
       image.innerHTML=icon(key,n);
       write(hotkey,label(n===4?'dodge':'ability'+(n+1)));
       write(title,spell.name);
-      el.setAttribute('aria-label',spell.name+' · '+hotkey.textContent);
     });
   }
   return (h,arm,free,killer,shop)=>{
@@ -71,7 +75,9 @@ export function binder(root) {
     bar(meters[2].fill,h.nextXp?h.xp:1,h.nextXp || 1);
     write(meters[0].text,Math.ceil(h.hp)+' / '+h.maxHp);
     write(meters[1].text,Math.floor(h.mana)+' / '+h.maxMana);
-    powers.forEach(({el,badge},i)=>{
+    labelButton(follow,'Follow '+h.name+' · Level '+h.level+' · Health '+meters[0].text.textContent+
+      ' · Mana '+meters[1].text.textContent);
+    powers.forEach(({el,badge,hotkey},i)=>{
       const spell=skill(h,i), cd=cooldown(h,i);
       const locked=h.level<spell.level;
       el.classList.toggle('rc-locked',locked || dead);
@@ -80,8 +86,12 @@ export function binder(root) {
       const fill=percent(cd,spell.cooldown);
       if (el.style.getPropertyValue('--left')!==fill) el.style.setProperty('--left',fill);
       write(badge,locked?'Lv '+spell.level:readyText(cd));
+      const state=locked?'Unlocks at level '+spell.level:dead?'Fallen':cd>0?Math.ceil(cd)+'s cooldown':
+        h.mana<spell.mana?'Not enough mana':arm?.slot===i?'Aiming':'Ready';
+      labelButton(el,spell.name+' · '+hotkey.textContent+' · '+state);
     });
     write(gold,h.gold);
+    labelButton(store,'Field shop · '+h.gold+' gold · '+label('build'));
     if (stamp!==h.items.join(',') || !slots.length) {
       stamp=h.items.join(',');
       inventory.innerHTML=Array.from({length:6},(_,n)=>{

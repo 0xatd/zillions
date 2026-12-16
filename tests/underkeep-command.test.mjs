@@ -69,6 +69,22 @@ test('only visible opponents are targets in either seat, including a revealed tr
   assert.equal(pick(0,g.units[0]),g.units[0]);
 });
 
+test('close zoom picks heads, including the Warden, and prefers the nearer of overlapping bodies',()=>{
+  const g=game('sniper');
+  const scene={project:(x,z,y=0)=>({x:x*44,y:(z-y)*30})};
+  const rival=g.heroes[2];
+  Object.assign(rival,{x:40,z:34});
+  const warden={kind:'boss',id:99,side:2,hp:10,x:40,z:32,radius:1.8};
+  g.units=[warden];
+  const pick=(x,z)=>pickTarget(g,0,scene,{x,z},x*44,z*30);
+  assert.equal(pick(40,26),warden);
+  assert.equal(pick(40,31),rival);
+  assert.equal(pick(40,34),rival);
+  assert.equal(pick(42,26),null);
+  rival.hidden=true;
+  assert.equal(pick(40,31),warden);
+});
+
 test('each hero has a distinct face and four distinct spell emblems plus the shared dodge',()=>{
   const keys=Object.keys(HEROES);
   assert.equal(new Set(keys.map(face)).size,keys.length);

@@ -31,18 +31,28 @@ export function helpKeys() {
 const vectors={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
 const point=p=>floorPoint(p.x,p.z);
 
-// Match the sculpted body as well as the footprint. A concealed actor
-// must never turn a move into a targeted order or change the cursor.
+// Actor heights in tiles. In the orthographic field each silhouette is
+// upright on screen. Pick the full body at any zoom, plus the footprint.
+const height={hero:3.58,boss:6.34,brute:2.89,mage:2.87,guard:2,raider:2};
 export function pickTarget(g,seat,scene,p,sx,sy) {
-  let best=1, target=null;
+  const base=scene.project(0,0);
+  const tile=Math.abs(scene.project(1,0).x-base.x);
+  const lift=base.y-scene.project(0,0,1).y;
+  let best=1, target=null, depth=-Infinity;
   for (const u of [...g.heroes,...g.units]) {
     if (u.side===g.heroes[seat].side || u.hp<=0 || !visible(g,seat,u)) continue;
-    const at=scene.project(u.x,u.z,u.kind==='boss'?1.8:1);
-    if (!at) continue;
-    const radius=u.radius || .8;
-    const rank=Math.min(Math.hypot(at.x-sx,at.y-sy)/(13+7*radius),
-      Math.hypot(p.x-u.x,p.z-u.z)/(radius+.18));
-    if (rank<=best) {best=rank;target=u;}
+    const foot=scene.project(u.x,u.z), radius=u.radius || .8;
+    const top=foot.y-lift*(height[u.kind] || 2)*.8;
+    const dy=Math.max(0,top-sy,sy-(foot.y-.6*lift));
+    const width=Math.max(12,tile*(radius*.64+.25));
+    // For overlapping torsos the actor standing in front wins. At the
+    // edge of a silhouette a direct hit on its neighbor still wins.
+    const rank=Math.max(.28,Math.min(Math.hypot(foot.x-sx,dy)/width,dist(p,u)/(radius+.18)));
+    if (rank<best || (rank===best && foot.y>depth)) {
+      best=rank;
+      depth=foot.y;
+      target=u;
+    }
   }
   return target;
 }
@@ -202,10 +212,10 @@ export function controls({canvas,map,scene,seat,on,read,send,panel,toggle,use,te
     const key=bindKey(e), action=actionFor(loadBinds(),key,'battle');
     const item=CROWN_ITEM_KEYS.indexOf(key);
     let run;
-    if (action==='menu') run=arm ? cancel : panel() ? ()=>toggle('') : pause;
+    if (action==='menu') run=arm ? cancel : panel() ? ()=>toggle('',true) : pause;
     else if (action==='pause') run=pause;
-    else if (action==='build') run=()=>toggle('shop');
-    else if (action==='character_sheet') run=()=>toggle('scores');
+    else if (action==='build') run=()=>toggle('shop',true);
+    else if (action==='character_sheet') run=()=>toggle('scores',true);
     else if (action==='camera_center' || action==='select_hero') run=()=>look();
     else if (action==='camera_ally') run=partner;
     else if (action==='camera_keep') run=()=>look(read().bases[hero().side]);

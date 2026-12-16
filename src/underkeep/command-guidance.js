@@ -42,7 +42,7 @@ export function guidance(q,seat) {
     if (g.time<9 && !seen.has('move')) {
       show('move','Right-click','Move to the gold ring on your map. Click a foe to attack.','.rc-atlas');
     } else if (h.keys && !seen.has('carry')) {
-      show('carry','Key in hand','Return to your refuge to bank it. Fall and you drop it.');
+      show('carry','Key in hand','Right-click the objective above to run home.');
     } else if (!h.keys && !seen.has('cast') && h.cd[0]===0 && g.units.some(u=>u.side!==h.side &&
         Math.hypot(u.x-h.x,u.z-h.z)<=12 && visible(g,seat,u))) {
       const s=HEROES[h.key].skills[0];
@@ -50,7 +50,7 @@ export function guidance(q,seat) {
         '.rc-power');
     } else if (!seen.has('shop') && !h.keys && !h.items.length) {
       const item=suggest(h);
-      if (canBuy(h,item.key)) show('shop',label('build')+' · Shop',item.name+' is in reach. '+item.detail,'.rc-shop');
+      if (canBuy(h,item.key)) show('shop',label('build')+' · Shop','Buy '+item.name+' for '+item.cost+' gold. '+item.detail,'.rc-shop');
     }
   }
   return {used,update};

@@ -15,7 +15,7 @@ export function suggest(h) {
 
 const closeButton=`<button data-close aria-label="Close panel">${sigil('cross')}</button>`;
 export function panels() {
-  return `<section class="uk-panel uk-shop rc-panel" aria-label="Field shop" hidden>
+  return `<section id="uk-shop" class="uk-panel uk-shop rc-panel" aria-label="Field shop" hidden>
     <header><div><h2>Field shop</h2><span>Battle continues</span></div>
       <strong>${sigil('coin')}<b></b></strong>${closeButton}</header>
     <div class="uk-stock">${ITEMS.map(i=>`<button data-choose="${i.key}">${equipment(i.key)}
@@ -24,7 +24,7 @@ export function panels() {
     <button class="rc-gold" data-trade></button>
     <small>Select an item in your pack to sell it.</small>
   </section>
-  <section class="uk-panel uk-scores rc-panel" aria-label="Scoreboard" hidden>
+  <section id="uk-scores" class="uk-panel uk-scores rc-panel" aria-label="Scoreboard" hidden>
     <header><h2>Scoreboard</h2>${closeButton}</header>
     <div class="uk-roster"></div>
     <p>Hero kills / deaths / assists · monsters slain · gold earned</p>

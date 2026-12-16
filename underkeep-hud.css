@@ -43,9 +43,10 @@
 .uk-rival:not(:empty)::before {content:'·';color:var(--faint);margin-right:.4em}
 .uk-rival:empty {display:none}
 .uk-clock {font-size:19px;color:var(--sun);border-left:var(--edge);padding-left:12px}
+.uk-last-minute {color:var(--rival)}
 .uk-hud .rc-aim button {pointer-events:auto}
 .uk-hud.rc-aiming .uk-call {color:var(--ally)}
-@media(min-width:1041px) and (max-width:1420px) {
+@media(min-width:1041px) and (max-width:1540px) {
   .uk-hud .rc-lower {left:calc(50% + 27px)}
 }
 .uk-hud .rc-deck {--tile:clamp(53px,4.7vw,73px);gap:13px}
@@ -116,7 +117,7 @@
 .uk-score small {display:block}
 .uk-score:first-of-type {color:var(--faint);font-size:14px;padding:5px 0}
 .uk-hud.rc-large .rc-goal .rc-hint,.uk-hud.rc-large .uk-info p,.uk-hud.rc-large .rc-tooltip {font-size:18px}
-.uk-hud.rc-large .rc-power small {font-size:14px}
+.uk-hud.rc-large .rc-power small {font-size:clamp(11px,calc(var(--tile) * .19 + 1.3px),14px)}
 .uk-hud.rc-contrast .uk-stock button {border-color:#dce2ff;color:white}
 .uk-hud.rc-contrast .uk-stock button[aria-pressed="true"] {border-color:yellow;background:#482c1d}
 
