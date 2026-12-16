@@ -1,3 +1,5 @@
+import { riverGate, riverCell, RIVER_Z, RIVER_DEPTH, DECK_WIDTH } from './river.js';
+
 // Campaign coordinates are always measured from the northwest corner.
 // Terrain art follows these same gates, avenues and thickets.
 const LANES = [[24,40,56], [18,40,62], [25,39,55], [22,42,58], [19,37,54]];
@@ -11,6 +13,18 @@ export function dist(a,b) {
 
 export function point(x,z) {
   return { x:Math.max(1,Math.min(79,x)), z:Math.max(1,Math.min(63,z)) };
+}
+
+// An order in open water means stop on the bank you are already on.
+// A click on the rail still means the bridge. Keep spells free to aim
+// across the river and let orders beyond it use the normal pathfinder.
+export function walkPoint(g,u,x,z) {
+  const p=point(x,z);
+  if (!riverGate(g.mission) || !riverCell(g.lanes,Math.round(p.x),Math.round(p.z))) return p;
+  const deck=g.lanes.find(lane=>Math.abs(lane-p.x)<=DECK_WIDTH/2);
+  if (deck!=null) p.x=deck+Math.sign(p.x-deck);
+  else p.z=RIVER_Z+(u.z<RIVER_Z ? -1 : 1)*Math.ceil(RIVER_DEPTH/2);
+  return p;
 }
 
 // Distance to a structure is measured to its nearest face, not its center.
@@ -78,7 +92,8 @@ export function layout(g) {
       build(g,'post',2,x,z,3,3,1,{ r:4.5, progress:0, lane:i });
     }
     g.brush.push({x:x+bias*4, z: hold ? 29 : 36 + bias*3, r:3.8});
-    g.brush.push({x:x-bias*5, z:siege ? 27 : 16+bias*3, r:3.2});
+    const bank=riverGate(g.mission) ? RIVER_Z+bias*(RIVER_DEPTH/2+3.5) : 16+bias*3;
+    g.brush.push({x:x-bias*5, z:siege ? 27 : bank, r:3.2});
     if (g.mission.biome === 'wood') g.brush.push({x,z:27 + i*2,r:4.4});
   }
   // Vary the silhouette and the approach routes without sealing a lane.
@@ -111,11 +126,12 @@ function grid(g,side) {
     navigation.set(g,cache);
   }
   if (cache[side]) return cache[side];
+  const river = riverGate(g.mission);
   const blocked = new Uint8Array(WIDTH*HEIGHT);
   const solids = g.structures.filter(s => s.hp > 0 && s.kind !== 'post' && !(s.kind === 'gate' && s.side === side));
   for (let z=0; z<HEIGHT; z++) {
     for (let x=0; x<WIDTH; x++) {
-      if (!z || !x || z===64 || x===80 || solids.some(s =>
+      if (!z || !x || z===64 || x===80 || (river && riverCell(g.lanes,x,z)) || solids.some(s =>
         Math.abs(x-s.x) < s.w/2 + .3 && Math.abs(z-s.z) < s.d/2 + .3)) blocked[z*WIDTH+x] = 1;
     }
   }
@@ -182,7 +198,7 @@ export function visible(g,a,b) {
 
 export function settle(g,u) {
   const map=grid(g,u.side);
-  const p=point(u.x,u.z);
+  const p=walkPoint(g,u,u.x,u.z);
   u.x=p.x;
   u.z=p.z;
   if (!map.blocked[at(u)]) return;
@@ -233,7 +249,7 @@ function route(map,u,goal) {
 
 export function walk(g,u,to,speed,dt) {
   const map = grid(g,u.side);
-  let target = point(to.x,to.z);
+  let target = walkPoint(g,u,to.x,to.z);
   if (!clear(map,u.x,u.z,target.x-u.x,target.z-u.z)) target = route(map,u,target);
   if (!target) return false;
   const dx=target.x-u.x, dz=target.z-u.z, distance = Math.sqrt(dx*dx + dz*dz);
@@ -254,11 +270,11 @@ export function dash(g,to,range) {
   if (!d) return false;
   const dx=(to.x-h.x)/d, dz=(to.z-h.z)/d;
   const n = Math.ceil(Math.min(range,d)*5);
-  const {blocked} = grid(g,0);
+  const map = grid(g,0);
   for (let i=1; i<=n; i++) {
     const t = i/n * Math.min(range,d);
     const next = point(start.x+dx*t, start.z+dz*t);
-    if (blocked[at(next)]) break;
+    if (!clear(map,h.x,h.z,next.x-h.x,next.z-h.z)) break;
     h.x=next.x;h.z=next.z;
   }
   h.facing = Math.atan2(dx,dz);
@@ -291,7 +307,7 @@ export function separate(g,units) {
 
 function nudge(map,u,dx,dz) {
   const p = point(u.x+dx,u.z+dz);
-  if (!map.blocked[at(p)]) { u.x=p.x; u.z=p.z; }
+  if (clear(map,u.x,u.z,p.x-u.x,p.z-u.z)) { u.x=p.x; u.z=p.z; }
 }
 
 export function updateSight(g) {

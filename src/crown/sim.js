@@ -1,4 +1,4 @@
-import { layout, point, updateSight, separate } from './sim-field.js';
+import { layout, walkPoint, updateSight, separate } from './sim-field.js';
 import { refreshStats, emit, trade } from './sim-gear.js';
 import { spawn, cast, dodge, attackable, heroTick, troopTick, towersTick, zonesTick } from './sim-combat.js';
 import { dungeon, enter, delveTick, allyTick } from './sim-delve.js';
@@ -73,7 +73,7 @@ export function order(g,cmd) {
     h.goal=null;
     emit(g,'order',actor,{action:type,target,side:0});
   } else if ((type==='attack' || type==='move') && pointGiven) {
-    h.goal={...point(x,z),attack:type==='attack'};
+    h.goal={...walkPoint(g,h,x,z),attack:type==='attack'};
     h.target=null;
     emit(g,'order',h.goal,{action:type});
   } else return false;
