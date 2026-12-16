@@ -149,3 +149,21 @@ test('the Drowned have separate silhouettes and attack joints with reduced motio
     }
   }
 });
+
+test('the two keys belong to a grounded Turnkey and a floating, articulated alarm bell',()=>{
+  const g=createBattle({id:2,kind:'delve',room:'cells'});
+  const cast=company(new Scene());
+  cast.update(g,.016,false,()=>true);
+  const get=key=>cast.living.get(g.units.find(u=>u.jailer===key).id);
+  assert.equal(get('chain').node.getObjectByName('jailer-chain').parent.name,'hand_l');
+  const {node,pose}=get('toll');
+  const chimes=node.getObjectsByProperty('name','chime');
+  assert.equal(chimes.length,2);
+  const y=()=>chimes[0].getWorldPosition(new Vector3()).y;
+  pose({});
+  const rest=y();
+  pose({cast:.58});
+  assert.ok(y()>rest+.5);
+  pose({recovery:1});
+  assert.ok(y()<rest);
+});

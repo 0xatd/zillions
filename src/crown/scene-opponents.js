@@ -1,3 +1,4 @@
+import { ringer } from './scene-ringer.js';
 import { captains } from '../captains/roster.js';
 import { sides, TAU, shade, joint } from '../captains/sculpt.js';
 import { Stonework, facing, brass, gold, iron, sun, granite } from '../briarford-heraldry.js';
@@ -159,7 +160,6 @@ function gaoler() {
 function revenant(king,mission,jailer) {
   const p={...drownedColors(mission,'champion')}, pale=0x93f7ff;
   if(jailer==='chain')Object.assign(p,{cloth:0x791942,hem:0xe54628,steel:0x9e482e,edge:0xffb951,trim:gilt});
-  if(jailer==='toll')Object.assign(p,{cloth:0x281050,hem:0x822ada,edge:0xe6b4ff,trim:gilt});
   const rig=dress('drowned',{foe:true,heavy:true,shirt:p.steel,hem:p.cloth,bracer:p.iron,
     trim:p.trim,width:1.41,scale:king?1.782:jailer?1.56:1.328});
   const {body,head,right,left}=rig;
@@ -188,17 +188,9 @@ function revenant(king,mission,jailer) {
     const weight=joint(left.hand,'jailer-'+jailer,0,.06,0);
     chains(rig,weight);
     const brass=rig.paint(weight).metal;
-    if(jailer==='toll') {
-      brass.stack(sunGold,[[-.91,.43],[-.86,.43,undefined,0,0,sunglow],[-.72,.306],
-        [-.455,.244,undefined,0,0,amber],[-.359,.17],[-.326,.055]],12);
-      brass.oval(gilt,0,-.962,0,.108,.133,.108);
-      for(const s of sides)m.tube(gilt,[[s*.192,.145,0,.086],[s*.328,.367,.021,.089],
-        [s*.28,.58,.065,.023,.014,pale]],6);
-    } else {
-      // Oversized warded key suspended from the Turnkey’s fist.
-      brass.stack(gilt,[[-1.085,.086],[-1.02,.108],[-.5,.071],[-.416,.124]],8);
-      for(const y of [-.972,-.778])brass.tube(gilt,[[0,y,0,.074],[.276,y,0,.075]],5);
-    }
+    // Oversized warded key suspended from the Turnkey’s fist.
+    brass.stack(gilt,[[-1.085,.086],[-1.02,.108],[-.5,.071],[-.416,.124]],8);
+    for(const y of [-.972,-.778])brass.tube(gilt,[[0,y,0,.074],[.276,y,0,.075]],5);
     rig.before.push(q=>{
       weight.rotation.z=.14*q.walk-.26*q.spell+.47*q.strike;
       weight.rotation.x=-.46*q.spell+.28*q.strike;
@@ -229,6 +221,7 @@ const costumes={
 };
 
 export function rival(u,mission) {
+  if (u.jailer==='toll') return ringer();
   if (u.kind==='champion') return revenant(false,mission,u.jailer);
   if (mission?.kind==='delve') return gaoler();
   if (!costumes[mission?.id]) return revenant(true,mission);
