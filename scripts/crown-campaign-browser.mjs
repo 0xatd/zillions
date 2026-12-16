@@ -149,7 +149,7 @@ try {
   assert.match(await p.innerText('.rc-shore'),/Water/);
   await leave();
   await action('map');
-  assert.match(await p.innerText('li.current'),/Orosythos/);
+  assert.match(await p.innerText('li.current'),/Orosythos/i);
   await load(6);
   for(let i=0;i<3;i++) await action('knock');
   await action('take');

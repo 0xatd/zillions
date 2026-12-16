@@ -265,10 +265,13 @@ function camp() {
 }
 
 function campLoss(g) {
+  const reason=g.fallen?'Dodge the red circles and use the spring east of camp to recover.':
+    !g.coast.built?'Collect the marked timber and stand by the fire to finish building. The rain damages an unfinished camp.':
+    g.coast.water<=0?'Dry camp takes extra damage. Get clean water from the blue spring east of the fire.':
+    'Keep enemies outside the camp ring. Stand before the black frog in the north for two seconds to repair the camp.';
   page('results',`<div class="art">${panel('coast',season(journey))}</div>
     <div class="text"><small>Orosythos &nbsp; / &nbsp; Night ${g.mission.night}</small>
-      <h1>${g.reason}</h1><p class="lead">${g.fallen?'Dodge the red circles and use the spring east of camp to recover.':
-        'Build early to stop the rain damage. Water runs out in 35 seconds. The frog in the north can mend the camp.'}</p>
+      <h1>${g.reason}</h1><p class="lead">${reason}</p>
       <p>Your last dawn is safe. Try the same plan or choose another.</p>
       <div class="actions">${next('retry','Retry night')}${levelPicker()}</div>
       <p class="aside">${btn('home','Change plans')}</p></div>`);

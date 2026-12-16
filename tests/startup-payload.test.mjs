@@ -92,9 +92,9 @@ test('the title screen preloads its own fonts and backdrop', async () => {
   for (const weight of [500, 600, 700]) {
     assert.match(html, new RegExp(`<link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/rajdhani-latin-${weight}-normal\\.woff2">`));
   }
-  assert.match(html, /<link rel="preload" as="image" href="assets\/crown\/cover\.webp">/);
+  assert.match(html, /<link rel="preload" as="image" href="assets\/crown\/watchman\.webp">/);
   const title = await readFile(new URL('../guild.css', import.meta.url), 'utf8');
-  assert.match(title, /#screen-account\.title-screen\.story-home\s*\{[^}]*url\(assets\/crown\/cover\.webp\)/);
+  assert.match(title, /#screen-account\.title-screen\.story-home\s*\{[^}]*url\(assets\/crown\/watchman\.webp\)/);
   const briefing = await readFile(new URL('../crown.html', import.meta.url), 'utf8');
   assert.match(briefing, /<link rel="preload" href="assets\/crown\/book-1\.webp" as="image">/);
 });
