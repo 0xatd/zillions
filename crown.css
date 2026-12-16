@@ -62,7 +62,7 @@ button,select,a{touch-action:manipulation}
   background:linear-gradient(100deg,#ac692758,transparent 38%,#a1602226),linear-gradient(#ffefbf,#e4b465 76%,#c18a43);
   border-color:#fff4bb;box-shadow:inset 0 0 0 3px #3d27062b,0 6px 20px #020c1380
 }
-#chronicle .primary:enabled:hover{filter:brightness(1.13);box-shadow:0 3px 24px #e3a85244}
+#chronicle .primary:enabled:hover{color:#291705;filter:brightness(1.13);box-shadow:0 3px 24px #e3a85244}
 #chronicle .primary::after,#chronicle .art>.painting::after,#chronicle .routes .painting::after,#chronicle .load .painting::after{
   content:"";position:absolute;inset:-3px;pointer-events:none;border:1px solid;
   border-image:url(src/crown/command-frame.svg) 25 / 25px

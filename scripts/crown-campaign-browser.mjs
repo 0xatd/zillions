@@ -29,6 +29,9 @@ try {
   const p=await browser.newPage({viewport:{width:1366,height:768},reducedMotion:'reduce'});
   const errors=[];
   p.on('pageerror',e=>errors.push(e.message));
+  p.on('console',m=>{
+    if(m.type()==='error' && /Shader Error|VALIDATE_STATUS|GL_INVALID/.test(m.text()))errors.push(m.text());
+  });
   await p.route('**/*',route=>new URL(route.request().url()).origin===server.url?route.continue():route.abort());
   const action=key=>p.locator('[data-do="'+key+'"]:visible').first().click();
   async function load(n) {
@@ -46,6 +49,12 @@ try {
   await p.goto(server.url+'/?quality=low&assetBase=',{waitUntil:'domcontentloaded'});
   await p.click('#a-story');
   await p.selectOption('#challenge','Standard');
+  const enter=p.locator('#chronicle .primary');
+  const color=()=>enter.evaluate(el=>getComputedStyle(el).color);
+  await p.mouse.move(2,2);
+  const ink=await color();
+  await enter.hover();
+  assert.equal(await color(),ink,'gold button keeps its dark lettering on hover');
   await action('start');
   await p.click('.rc-intro button');
   await p.mouse.click(680,360,{button:'right'});
