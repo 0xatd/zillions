@@ -1,6 +1,7 @@
 // One owner per battle. Reuse the actual bow, blade and shield performances
 // from the Hall. A note has an end time and all loops stop on dispose.
 import { FIELD_RATE, synthFieldSound } from '../field-audio.js';
+import { castVoices } from './spoken.js';
 
 const tracks = { hold:'assault', escort:'rally', capture:'scouting', hunt:'warning', siege:'assault', boss:'warning', delve:'warning' };
 const companionSpells = { turtle:'fortify', danny:'nightthorn', vesper:'moon_stitch' };
@@ -94,14 +95,35 @@ export function battleAudio(g, settings, spellKeys) {
   const music = volume * Math.min(1,Math.max(0,Number(settings.music ?? .5)));
   const signalAt = g.mission.id===1 && g.mission.kind==='hold' ? 212 : g.room==='cells' ? 15 : Infinity;
   let signalIndex=0, panelSample, quiet=false;
+  const beats=g.mission.beats || [];
+  let cast, index=0, pending, take, spokenUntil=0;
+  // Decode a little ahead, then start on the same clock as the caption.
+  // Never play a backlog after a pause, a mute or a slow connection.
+  function dialogue() {
+    if (!cast) return;
+    while (index<beats.length && g.time>beats[index].at+1) index++;
+    const line=beats[index];
+    if (!line || g.time<line.at-3) return;
+    if (pending!==line) {
+      pending=line;
+      take=null;
+      cast.read(line).then(buffer=>{ if (pending===line) take=buffer; });
+    }
+    if (!take || g.time<line.at) return;
+    cast.play(take,master,audio.currentTime);
+    spokenUntil=g.time+take.duration;
+    index++;
+  }
   // Use the simulation clock. A pause between knocks also pauses the signal.
   function update() {
     if (paused || muted || closed || !master) return;
+    dialogue();
     const t=g.time-signalAt;
-    if (t<-.25) return;
-    if (score && (t<1.55 || quiet)) {
-      quiet=t<1.55;
-      const dip=Math.max(0,Math.min(1,(t+.25)/.25,(1.55-t)/.45));
+    const speaking=g.time<spokenUntil;
+    const knocking=t>=-.25 && t<1.55;
+    if (score && (speaking || knocking || quiet)) {
+      quiet=speaking || knocking;
+      const dip=Math.max(speaking ? .83 : 0,Math.min(1,(t+.25)/.25,(1.55-t)/.45));
       score.volume=music*.34*(1-.72*dip);
     }
     if (signalIndex<rhythm.length && t>=rhythm[signalIndex]) {
@@ -115,6 +137,8 @@ export function battleAudio(g, settings, spellKeys) {
   function sync() {
     if (closed) return;
     if (master) master.gain.setTargetAtTime(muted ? 0 : volume * .72, audio.currentTime, .015);
+    if (audio && paused) audio.suspend?.().catch(()=>{});
+    else if (audio?.state==='suspended') audio.resume().catch(()=>{});
     if (!score) return;
     score.volume = music * .34;
     if (muted || paused || !music) score.pause();
@@ -128,6 +152,7 @@ export function battleAudio(g, settings, spellKeys) {
         audio = new AC();
         master = audio.createGain();
         master.connect(audio.destination);
+        if (beats.length) cast=castVoices(audio);
         if (delve) {
           // Two quiet, finite reflections give the vaulted rooms depth.
           for (const [seconds,gain] of [[.073,.11],[.17,.056]]) {
@@ -140,7 +165,7 @@ export function battleAudio(g, settings, spellKeys) {
         sync();
       } catch { return; }
     }
-    if (audio?.state === 'suspended') audio.resume().catch(() => {});
+    if (!paused && audio?.state === 'suspended') audio.resume().catch(() => {});
     if (!score && music && window.Audio && tracks[g.mission.kind]) {
       const track=delve && g.room==='warden' ? 'assault' : tracks[g.mission.kind];
       score = new Audio('assets/audio/castle-score/' + track + '.ogg');
@@ -222,6 +247,8 @@ export function battleAudio(g, settings, spellKeys) {
     pause(value){ paused = value; sync(); },
     dispose(){
       closed = true;
+      pending=null;
+      cast?.dispose();
       if (score) { score.pause(); score.removeAttribute('src'); score.load(); }
       audio?.close().catch(() => {});
       sounds.clear();

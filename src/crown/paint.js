@@ -1,4 +1,4 @@
-// Keep only three terrain images across retries. A failed image may be
+// Keep only four terrain images across retries. A failed image may be
 // retried on the next visit. Either terrain painter can fill in missing art.
 const pending=new Map();
 
@@ -11,8 +11,8 @@ function swatch(name) {
   return pending.get(name);
 }
 
-export async function loadPaint(kind) {
-  const names=kind==='delve'?['floor']:['moss','road'];
+export async function loadPaint(kind,room) {
+  const names=room==='coast'?['shore']:kind==='delve'?['floor']:['moss','road'];
   const loaded={};
   let timeout;
   const deadline=new Promise(done=>{ timeout=setTimeout(done,2600); });

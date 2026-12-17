@@ -97,24 +97,57 @@ function roomStatus(g,q) {
 const sides = ['West','Center','East'];
 export const breached = g => g.mission.room === 'gate' && g.focus?.label === 'Stop the breach';
 
+// A breach takes priority over the wave announcement. Never issue an
+// attack on a hidden or stale contact just because its marker survived.
+function breacher(g) {
+  return g.units.find(u=>u.side===1 && u.hp>0 && !u.hidden && u.x===g.focus.x && u.z===g.focus.z);
+}
+
 export function riverLane(g) {
   if (g.mission.room !== 'gate') return;
   if (!breached(g)) return sides[g.lane]+' lane';
-  // The most urgent enemy can be from a different lane than the incoming wave.
-  const threat=g.units.find(u=>u.side===1 && u.hp && !u.hidden && u.x===g.focus.x && u.z===g.focus.z);
+  const threat=breacher(g);
   return threat && sides[threat.lane] ? sides[threat.lane]+' breach' : g.focus.label;
+}
+
+export function defendOrder(g) {
+  if (g.mission.room!=='gate' || !g.focus || g.outcome || g.hero.hp<=0) return;
+  const {x,z}=g.focus;
+  if (!breached(g)) return {type:'move',x,z};
+  const foe=breacher(g);
+  if (foe) return {type:'attack',target:foe.id,x,z};
+}
+
+export function riverHint(g,desktop,teachLane=true) {
+  const h=g.hero;
+  if (g.saved===9) return 'All nine wagons are safe.';
+  if (breached(g)) {
+    const foe=breacher(g);
+    if (!desktop || !foe || h.hp<=0) return g.hint;
+    return h.target===foe.id ? 'Intercepting the breach' : 'Right-click here to attack the intruder';
+  }
+  const eta=Math.ceil((g.saved+1)*g.evacPeriod-g.time);
+  if (desktop && h.hp>0 && Math.abs(h.x-g.focus.x)>10) {
+    const lane=sides[g.lane].toLowerCase();
+    if (h.goal?.x===g.focus.x && h.goal.z===g.focus.z) return 'Moving to the '+lane+' gate';
+    return teachLane ? 'Right-click here to send Fen to this lane' :
+      'Reinforce '+lane+' · Wagon '+(g.saved+1)+' in '+eta+'s';
+  }
+  return 'Wagon '+(g.saved+1)+(g.wagon?' crossing':' of 9')+' · '+eta+'s to safety';
 }
 
 export function bindBanner(g,q,delve) {
   const goal=q('.rc-goal strong'), progress=q('.rc-goal b'), hint=q('.rc-hint');
   const status=delve ? roomStatus(g,q) : fieldStatus(g,q);
   const river=g.mission.room==='gate', wide=matchMedia('(min-width:851px)');
-  return tracking => {
+  const desktop=matchMedia('(pointer:fine)');
+  if(river && desktop.matches) q('.rc-goal').title='Click to look · Right-click to send Fen';
+  return (tracking,teachLane) => {
     write(goal,riverLane(g) || g.focus?.label || g.mission.title);
     goal.classList.toggle('rc-breach',breached(g));
     write(progress,river && wide.matches
       ? g.count+'/'+g.total+' people safe' : g.progress);
-    write(hint,river && !breached(g) ? 'Move between lanes until the last wagon leaves.' : g.hint);
+    write(hint,river ? riverHint(g,desktop.matches,teachLane) : g.hint);
     status(tracking);
   };
 }

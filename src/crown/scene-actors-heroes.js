@@ -8,13 +8,22 @@ import { dress, mantle, rubyPlate, orchidPlate, collar, black, iron, gild, gilt,
 
 const indigo=0x7429d6, shadow=0x220c44, crimson=0xe11135;
 
-export function fen(dungeon,gesture,eyes=0) {
+export function fen(dungeon,gesture,eyes=0,acting) {
   const rig=dress('sniper',{shirt:0x188335,hem:forest,bracer:0x61233a,trim:gold,scale:1.317,width:1.208});
   const {body,head,left,right,pelvis}=rig;
   greenMantle(rig);
   collar(rig,0x218738,clover,1.134,false);
-  fenFace(rig,eyes);
+  fenFace(rig,eyes,acting);
   sunArmor(rig);
+  if(acting) {
+    // Set the shoulder lower for the conversation stance, leaving
+    // room to turn his face away without hiding his mouth.
+    for(const id of ['sun-pauldron','sun-crest','sun-brooch']){
+      const part=body.getObjectByName(id);
+      part.position.y-=.102;
+      part.scale.multiplyScalar(.91);
+    }
+  }
   rangerHood(rig);
   fletching(rig);
   ribbon(rig,dungeon);
@@ -82,7 +91,7 @@ function shell(rig) {
   jewel(rig.paint(disc),ruby,.136,.103,6);
 }
 
-function pell() {
+function pell(acting) {
   const rig=dress('turtle',{heavy:true,shirt:0x9e1230,hem:crimson,bracer:0x721940,trim:gold,scale:1.166,width:1.421});
   const {body,head,left,right}=rig;
   pellFace(rig);
@@ -110,13 +119,14 @@ function pell() {
     reach(right.hand,-.707-.136*rise+.246*strike,1.066-.084*q.walk+.841*rise+.134*strike,
       .614-.319*rise+.267*strike,.051-.891*rise+1.297*strike,-.1,.108+.432*rise);
   });
+  if(acting)rig.before.push(()=>acting.gesture(rig));
   return {...rig.finish(),height:3.223};
 }
 
-function nix() {
+function nix(acting) {
   const rig=dress('danny',{shirt:0x352065,hem:shadow,bracer:0x2d174d,trim:0xb48ddd,scale:1.146,width:1.104});
   const {left,right,body,head}=rig;
-  nixFace(rig);
+  nixFace(rig,acting?.features);
   const cuff=rig.paint(body).cloth;
   cuff.stack(indigo,[[.479,.532,.419,-.067,0,shadow],[.693,.54,.416,-.09],
     [.832,.586,.398,-.113,0,0x451590],[.964,.64,.443,-.135,0,indigo],
@@ -148,12 +158,13 @@ function nix() {
     reach(right.hand,-.418-.277*coil+.741*surge,1.013+.15*q.walk+.611*coil+.239*surge,
       .433+.228*surge-.223*coil,.698+1.016*surge,-.386+.511*surge,.62+.57*coil);
   });
+  if(acting)rig.before.push(()=>acting.gesture(rig));
   return {...rig.finish(),height:3.188};
 }
 
-export function protagonist(unit,mission) {
-  if(unit.key==='turtle')return pell();
-  if(unit.key==='danny')return nix();
+export function protagonist(unit,mission,acting) {
+  if(unit.key==='turtle')return pell(acting);
+  if(unit.key==='danny')return nix(acting);
   if(unit.key==='vesper') {
     const actor=moth(false,true);
     actor.node.scale.multiplyScalar(1.141);

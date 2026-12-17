@@ -196,7 +196,7 @@ export function createScene(canvas,g,paint={}) {
   // per torch would force all meshes to shade the entire city every frame.
   const braziers=Array.from({length:delve?(low?2:5):low?1:3},()=>new THREE.PointLight(palette.accent||0xff813c,28,9,1.68));
   world.add(...braziers);
-  const room=g.coast?coastScene(world,g,lights,sun):delve?prison(world,g,palette,lights,paint):null;
+  const room=g.coast?coastScene(world,g,lights,sun,paint):delve?prison(world,g,palette,lights,paint):null;
   const ripples=delve?null:paintLand(world,g,palette,paint);
   const buildings=room?.buildings||ramparts(world,g,palette,lights);
   const flicker=flames(world,lights,palette);
@@ -236,10 +236,10 @@ export function createScene(canvas,g,paint={}) {
       const seconds=weather;
       if(ripples)ripples(seconds);
       rim.position.set(state.hero.x+1.1,3.25,state.hero.z+1.89);
-      rim.intensity=state.hero.hp>0?(delve?23:16):0;
+      rim.intensity=state.hero.hp>0?(g.coast?12:delve?23:16):0;
       if(allyLight) {
         allyLight.position.set(state.companion.x-.51,2.96,state.companion.z+1.077);
-        allyLight.intensity=state.companion.hp>0 ? 11:0;
+        allyLight.intensity=state.companion.hp>0 ? (g.coast?6:11):0;
       }
       kindle(view.at,seconds,dt,calm);
       cast.update(state,dt,calm,view.visible);

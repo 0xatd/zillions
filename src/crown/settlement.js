@@ -31,12 +31,22 @@ export function readCamp(data) {
   return {nights:data.nights,houses:[...data.houses]};
 }
 
+const campLines=[
+  [[1,'Rill','See those bundles? That was my deck. Bring them to the fire.'],
+    [13,'Fen','Keep the little ones away from the water.'],[29,'Rill','What’s that crawling up the bank?']],
+  [[1,'Fen','She knocked again. Under my bed this time.'],[14,'Rill','That ape can crush a boat. Watch its hands.'],
+    [27,'Fen','The rain’s coming sideways. Get back!']],
+  [[1,'Rill','Fen, you were talking in your sleep. In two voices.'],[18,'Fen','I could see every room in that city.'],
+    [39,'Rill','Look up! There’s something circling the fire.']],
+  [[1,'Bess','First dry night we’ve had. Let’s keep it that way.'],[20,'Rill','Hold the fire. It’s the only way home.']],
+];
+
 export function islandMission(j,job) {
   const day=season(j);
   if(!j.camp || !choices[day].includes(job)) return null;
   return {
     id:7+day,room:'coast',act:2,pattern:4,kind:'delve',biome:'coast',
-    title:titles[day],eyes:day,night:night(j)+1,job,houses:[...j.camp.houses],
+    title:titles[day],eyes:day,beats:campLines[day].map(([at,speaker,line])=>({at,speaker,line})),night:night(j)+1,job,houses:[...j.camp.houses],
     objective:'Bring timber to the fire. Protect the camp through the storm.',
     tip:'Right-click gold rings for timber. The blue spring refills water. Stand at the frog to repair camp at a price.',
   };
