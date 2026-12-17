@@ -77,7 +77,7 @@ export function battleInput(api) {
     if (!accepts() || arm || !cmd) return;
     releaseDrag();
     audio.start();
-    issue(cmd);
+    return issue(cmd);
   }
   function span() {
     const [a,b]=touches.values();

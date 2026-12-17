@@ -118,7 +118,7 @@ export function defendOrder(g) {
   if (foe) return {type:'attack',target:foe.id,x,z};
 }
 
-export function riverHint(g,desktop) {
+export function riverHint(g,desktop,teachLane=true) {
   const h=g.hero;
   if (g.saved===9) return 'All nine wagons are safe.';
   if (breached(g)) {
@@ -126,11 +126,13 @@ export function riverHint(g,desktop) {
     if (!desktop || !foe || h.hp<=0) return g.hint;
     return h.target===foe.id ? 'Intercepting the breach' : 'Right-click here to attack the intruder';
   }
-  if (desktop && h.hp>0 && Math.abs(h.x-g.focus.x)>10) {
-    const moving=h.goal?.x===g.focus.x && h.goal.z===g.focus.z;
-    return moving ? 'Moving to the '+sides[g.lane].toLowerCase()+' gate' : 'Right-click here to send Fen to this lane';
-  }
   const eta=Math.ceil((g.saved+1)*g.evacPeriod-g.time);
+  if (desktop && h.hp>0 && Math.abs(h.x-g.focus.x)>10) {
+    const lane=sides[g.lane].toLowerCase();
+    if (h.goal?.x===g.focus.x && h.goal.z===g.focus.z) return 'Moving to the '+lane+' gate';
+    return teachLane ? 'Right-click here to send Fen to this lane' :
+      'Reinforce '+lane+' · Wagon '+(g.saved+1)+' in '+eta+'s';
+  }
   return 'Wagon '+(g.saved+1)+(g.wagon?' crossing':' of 9')+' · '+eta+'s to safety';
 }
 
@@ -140,12 +142,12 @@ export function bindBanner(g,q,delve) {
   const river=g.mission.room==='gate', wide=matchMedia('(min-width:851px)');
   const desktop=matchMedia('(pointer:fine)');
   if(river && desktop.matches) q('.rc-goal').title='Click to look · Right-click to send Fen';
-  return tracking => {
+  return (tracking,teachLane) => {
     write(goal,riverLane(g) || g.focus?.label || g.mission.title);
     goal.classList.toggle('rc-breach',breached(g));
     write(progress,river && wide.matches
       ? g.count+'/'+g.total+' people safe' : g.progress);
-    write(hint,river ? riverHint(g,desktop.matches) : g.hint);
+    write(hint,river ? riverHint(g,desktop.matches,teachLane) : g.hint);
     status(tracking);
   };
 }

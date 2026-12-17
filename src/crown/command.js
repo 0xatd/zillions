@@ -172,7 +172,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   if(g.mission.room==='gate') on(q('.rc-goal'),'pointerdown',event=>{
     if (!event.isPrimary || event.button!==2) return;
     event.preventDefault();
-    input.defend(defendOrder(g));
+    if (input.defend(defendOrder(g))) coach?.used('lane');
   });
 
   function dismiss() {
@@ -536,7 +536,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     deck();
     if (beats.length) dialogue();
     if (coach) teach();
-    bannerUpdate(input.tracking);
+    bannerUpdate(input.tracking,tips && !seenTips.has('lane'));
     mapDelay-=dt;
     if (mapDelay<=0) {
       if (map.offsetWidth) drawMap(map,g,scene);

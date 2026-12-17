@@ -271,7 +271,7 @@ try {
       await activate('.rc-intro button');
       await frame(26);
       const objective=await p.evaluate(()=>({x:game.focus.x,z:game.focus.z}));
-      assert.match(await p.innerText('.rc-hint'),/Right-click/);
+      assert.match(await p.innerText('.rc-hud'),/Right-click (here|the flag)/);
       await activate('.rc-goal');
       assert.equal((await frame()).last,undefined,'inspecting a lane sends no order');
       assert.ok(await p.isVisible('.rc-return'));
@@ -282,6 +282,9 @@ try {
       assert.match(await p.innerText('.rc-hint'),/Moving/);
       await frame(5);
       assert.match(await p.innerText('.rc-hint'),/Wagon 2/);
+      await frame(20);
+      assert.match(await p.innerText('.rc-hint'),/Reinforce center · Wagon 2 in 9s/);
+      assert.doesNotMatch(await p.innerText('.rc-hud'),/Right-click the flag/,'one successful defense teaches the flag');
       await p.reload();
       await p.waitForSelector('.rc-intro');
       for (const width of [1024,1140,1280]) {
@@ -310,6 +313,8 @@ try {
       await press('Enter');
       await frame(5);
       assert.ok(await p.isHidden('.rc-lesson'),'opt-out survives reload');
+      await frame(21);
+      assert.match(await p.innerText('.rc-hint'),/Reinforce/,'the banner also honors the lesson preference');
       await press('Escape');
       assert.equal(await p.getAttribute('[data-option="tips"]','aria-checked'),'false');
     }

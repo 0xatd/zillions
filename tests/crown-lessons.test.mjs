@@ -85,6 +85,7 @@ test('the River Gate reports wagon progress and issues ordinary, replayable lane
   advance(g,5);
   const {x,z}=g.focus;
   assert.match(riverHint(g,true),/Right-click/);
+  assert.match(riverHint(g,true,false),/Reinforce (east|west) · Wagon 1 in 4s/);
   assert.doesNotMatch(riverHint(g,false),/Right-click/);
   const cmd=defendOrder(g);
   assert.deepEqual(cmd,{type:'move',x,z});
