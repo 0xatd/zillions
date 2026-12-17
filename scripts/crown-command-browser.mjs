@@ -268,6 +268,22 @@ try {
     if (!touch) {
       await p.goto(server.url+'/qa-controls');
       await p.waitForSelector('.rc-intro');
+      await activate('.rc-intro button');
+      await frame(26);
+      const objective=await p.evaluate(()=>({x:game.focus.x,z:game.focus.z}));
+      assert.match(await p.innerText('.rc-hint'),/Right-click/);
+      await activate('.rc-goal');
+      assert.equal((await frame()).last,undefined,'inspecting a lane sends no order');
+      assert.ok(await p.isVisible('.rc-return'));
+      await p.click('.rc-goal',{button:'right'});
+      const sent=await frame();
+      assert.deepEqual(sent.last,{type:'move',...objective});
+      assert.ok(await p.isHidden('.rc-return'),'defending restores hero follow');
+      assert.match(await p.innerText('.rc-hint'),/Moving/);
+      await frame(5);
+      assert.match(await p.innerText('.rc-hint'),/Wagon 2/);
+      await p.reload();
+      await p.waitForSelector('.rc-intro');
       for (const width of [1024,1140,1280]) {
         await p.setViewportSize({width,height:720});
         await p.locator('.rc-hud').evaluate((el,on)=>el.classList.toggle('rc-large',on),width>=1140);

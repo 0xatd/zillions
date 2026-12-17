@@ -2,7 +2,7 @@ import { KEY_GIFTS } from './sim-gear.js';
 import { stance } from './command-field.js';
 import { bannerName } from '../briarford.js';
 import { order, skills, POWERS } from './sim.js';
-import { banner, bar, bindBanner, companionTip, percent, spellBook, write } from './command-banner.js';
+import { banner, bar, bindBanner, companionTip, defendOrder, percent, spellBook, write } from './command-banner.js';
 import { emblem, equipment, portrait, sigil, spells } from './command-art.js';
 import { battleAudio, battlePreferences } from './command-audio.js';
 import { battleInput, label, slotLabel } from './command-input.js';
@@ -109,7 +109,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     rain:['Press '+label('ability1'),'Aim '+books[0].name+' at a group of foes, then left-click.',powers[0].el],
     move:['Right-click','Move Fen toward the front. He shoots nearby foes.'],
     shop:['Press '+label('build'),'Shop for a '+starter.name+' · '+starter.cost+' gold for +'+starter.damage+' attack.',q('.rc-shop')],
-    lane:['Right-click the minimap','Move to the gold diamond to meet the next wave.',q('.rc-atlas')],
+    lane:['Right-click the flag above','Send Fen to meet the wave. Left-click to look.',q('.rc-goal')],
     locate:['Click the flag above','Find the jailer, then right-click to attack.',q('.rc-goal')],
     key:['Right-click the key','Picking it up heals you and '+g.companion?.name+'.'],
   };
@@ -168,6 +168,12 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   }
   const input=battleInput({ canvas,map,g,scene,send,books,tell,audio,signal,
     readPanel:()=>panel,menu,shop,use,mute,announce:()=>{ if (!waiting) menu(); } });
+
+  if(g.mission.room==='gate') on(q('.rc-goal'),'pointerdown',event=>{
+    if (!event.isPrimary || event.button!==2) return;
+    event.preventDefault();
+    input.defend(defendOrder(g));
+  });
 
   function dismiss() {
     modal.close();
@@ -516,8 +522,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     lesson=next;
     cue.hidden=!next;
     if (!next) return;
-    const [action,copy,button]=next==='lane' && !map.offsetWidth ?
-      ['Click the flag above','Find the next wave, then right-click to move.',q('.rc-goal')] : cues[next];
+    const [action,copy,button]=cues[next];
     write(cue.firstElementChild,action);
     write(cue.lastElementChild,copy);
     lit=button;

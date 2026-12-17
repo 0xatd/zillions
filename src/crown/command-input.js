@@ -73,6 +73,12 @@ export function battleInput(api) {
     }
     return true;
   }
+  function defend(cmd) {
+    if (!accepts() || arm || !cmd) return;
+    releaseDrag();
+    audio.start();
+    issue(cmd);
+  }
   function span() {
     const [a,b]=touches.values();
     return a && b ? Math.hypot(a.x-b.x,a.y-b.y) : 0;
@@ -304,7 +310,7 @@ export function battleInput(api) {
     reset();
     if (accepts()) announce();
   });
-  return { select, cancel, reset, camera, update, locateAlly, highlightAlly,
+  return { select, cancel, reset, camera, defend, update, locateAlly, highlightAlly,
     get arm(){return arm;},get free(){return view.mode!=='self';},
     get tracking(){return view.mode==='ally';},get followIn(){return view.followIn;} };
 }

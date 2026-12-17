@@ -1,5 +1,5 @@
 import { choices, works, titles, night, season, eyeNames } from './settlement.js';
-import { tide, islandFilms } from './film-tide.js';
+import { islandFilms } from './film-tide.js';
 import { campaignPosition, campaignStops, chapterName } from './chapters.js';
 import { scenes, watch } from './film.js';
 import { screenplay } from './film-script.js';
@@ -68,13 +68,14 @@ function campaignMap() {
   const room=journey.camp?'coast':phase==='end'?'dawn':stops[index].room || journey.route[index-1];
   const labels={path:'Choose your passage',power:'Choose your gift',result:'Read the aftermath',end:'Make landfall',camp:'Return to camp'};
   const steps=stops.map((stop,i)=>{
+    const opening=stop.current && (phase==='cover'||phase==='brief');
     const state=stop.current&&!journey.camp?'current':stop.cleared?'past':'ahead';
     return `<li class="${state}"${stop.current&&!journey.camp?' aria-current="step"':''}>
       ${stop.chapter<0?'':`<small>${chapterName(stop.chapter)}</small>`}
       <div><span>${stop.cleared?'✓':num(i+1)}</span>
       <div><strong>${stop.name}</strong>
         <p>${stop.cleared?`Cleared · ${clock(journey.records[i].time)}`:stop.goal}</p>
-      </div>${stop.cleared?btn('film-'+stop.room,'▶ Scenes','film-link'):''}</div></li>`;
+      </div>${stop.cleared?btn('film-'+stop.room,'▶ Scenes','film-link'):opening?btn('opening','▶ Opening','film-link'):''}</div></li>`;
   }).join('');
   const coast=journey.camp?`<li class="current" aria-current="step"><small>Orosythos · ${night(journey)} nights survived</small>
     <div><span>IV</span><div><strong>${title}</strong>
@@ -86,22 +87,22 @@ function campaignMap() {
     ${panel(room,journey.camp?season(journey):phase==='result'?2:0)}
     <div class="actions">${next('home',labels[phase] || 'Back to briefing')}
       ${cleared?btn('story','▶ Story so far','minor'):''}
-      ${journey.camp?btn('wreck','▶ Watch the wreck','film-link'):''}</div>
+      ${journey.camp||phase==='end'?btn('film-dawn','▶ The Magpie','film-link'):''}</div>
   </div><ol aria-label="Campaign missions">${steps}${coast}</ol>`);
 }
 
 function cover() {
   page('cover',`<div class="art">${panel('gate',0)}
     <div class="caption"><small>Highmere &nbsp; / &nbsp; Dusk</small>
-      <p>Highmere is falling. Bess still has one wagon and a sister locked in the cells below Fen’s feet.</p>
-      ${quote('Captain of the watch','Drop the gate! That’s an order!')}
+      <p>Bess has one empty seat on the last wagon. Her sister Rill is in the cells below the gate. Three knocks on the grate mean she’s alive.</p>
+      ${quote('Fen','Keep a seat for her. I’ll go.')}
     </div></div>
     <div class="text">
     <small>${chapterName(0)}</small>
     <h1>The River Gate</h1>
     <p class="lead">Nine wagons are still inside the city. Keep the gate standing until all 63 people cross the river.</p>
     <div class="task"><strong>Hold for 4:30 &nbsp; · &nbsp; 11 waves</strong>
-      <p>You control Fen. Move between the three lanes and aim Thorn Rain at groups. Your guards return automatically, up to 18 at a time.</p></div>
+      <p>Start at the center gate. Cast Thorn Rain on the first group, then move Fen to the lane under attack. Your guards return on their own.</p></div>
     <div class="actions">${next('start','Begin the siege')}${levelPicker()}</div>
     <p class="aside">Each victory saves your gear and progress in this browser.</p>
   </div>`);
@@ -184,7 +185,7 @@ function aftermath() {
       </div>
       ${key==='cells' && journey.gift?`<p><strong>${KEY_GIFTS[journey.gift].name}</strong> · ${KEY_GIFTS[journey.gift].detail}</p>`:''}
       ${key==='gate' && journey.carry?.items.length?pack():''}
-      <div class="actions">${next(key==='warden'?'knock':'take',action)}${btn('replay','▶ Replay scene','film-link')}</div>
+      <div class="actions">${next(key==='warden'?'knock':'take',action)}</div>
     </div>`);
 }
 function defeat(g) {
@@ -230,7 +231,7 @@ function end() {
       <h1>${m.title}</h1>
       <p class="lead">${m.shots[0]}</p><p>${m.shots[1]}</p><p>${m.shots[2]}</p>
       <p>${c.last}</p>
-      <div class="actions">${next('land','Settle the coast')}${btn('replay','▶ Replay the wreck','film-link')}</div>
+      <div class="actions">${next('land','Settle the coast')}</div>
       <div class="actions">${btn('again','New escape','minor')}${btn('retell','Replay from the siege','minor')}</div>
       <p class="aside">New escape starts in the cells with a different companion. Either choice starts a fresh run in this save.</p>
     </div>`);
@@ -253,7 +254,7 @@ function camp() {
   }).join('');
   page('camp',`<div class="art">${panel('coast',day)}
     <div class="caption"><div class="camp-identity">${portrait('sniper',day)}<small>Fen &nbsp; / &nbsp; ${eyeNames[day]}</small></div>
-      <p>${report}</p>${btn('tide','▶ '+tide(journey,day).title,'film-link')}</div>
+      <p>${report}</p></div>
     </div><div class="text">
     <small>Orosythos &nbsp; / &nbsp; Night ${completed+1}${day<3?' of 3':' · Survival'}</small>
     <h1>${titles[day]}</h1>
@@ -352,12 +353,8 @@ async function battle() {
           }
           if (finish!==null && now>=finish) {
             clear();
-            if (g.outcome!=='won')defeat(g);
-            else if(g.coast && night(journey)===g.mission.night && g.mission.night<=3)
-              watch(journey,[tide(journey,g.mission.night)],home);
-            else if (journey.after && activeRoom(journey)===g.mission.room)
-              watch(journey,[screenplay(g.mission.room,true,journey)],home);
-            else home();
+            if (g.outcome==='won')home();
+            else defeat(g);
             return;
           }
           scene.render(g,dt);
@@ -395,19 +392,14 @@ root.addEventListener('click',e=>{
       home();break;
     case 'land':
       journey=shelf.save(slot,proceed(journey,'land'));
-      if(journey.camp && !night(journey))watch(journey,[tide(journey,0)],home);
-      else home();
+      home();
       break;
     case 'build':job=arg;battle();break;
-    case 'tide':watch(journey,[tide(journey,season(journey))]);break;
-    case 'wreck':{
-      const film=screenplay('dawn',true,journey);
-      film.shots=film.shots.slice(film.shots.findIndex(s=>s.id==='sail'));
-      watch(journey,[film]);break;
-    }
-    case 'coast':watch(journey,islandFilms(journey));break;
-    case 'start':if(journey.camp){battle();break;}watch(journey,[screenplay(activeRoom(journey),false,journey)],battle);break;
+    case 'start':
     case 'retry':battle();break;
+    // A replay belongs to the campaign map and never starts or advances a battle.
+    case 'opening':watch(journey,[screenplay(activeRoom(journey),false,journey)]);break;
+    case 'coast':watch(journey,islandFilms(journey));break;
     case 'story':{
       const keys=journey.route.slice(0,depth());
       if(stage(journey)==='end'||journey.camp)keys.push('dawn');
@@ -416,11 +408,9 @@ root.addEventListener('click',e=>{
       watch(journey,playlist);break;
     }
     case 'film':watch(journey,scenes(journey,[arg]));break;
-    case 'replay':watch(journey,[screenplay(stage(journey)==='end'?'dawn':activeRoom(journey),true,journey)]);break;
     case 'take':
       journey=shelf.save(slot,proceed(journey,arg));
-      if(stage(journey)==='end')watch(journey,scenes(journey,['dawn']),home);
-      else home();
+      home();
       break;
     case 'knock':knock(button);break;
     case 'retell':journey=shelf.save(slot,newRun(seed(),{...journey,records:[]}));home();break;

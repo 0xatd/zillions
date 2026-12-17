@@ -10,7 +10,6 @@ const path = resolve(process.env.CROWN_STYLE_OUT || join(tmpdir(), 'crown-style-
 
 async function capture(page, hold) {
   await page.click('[data-do="start"]');
-  await page.click('.story-film .cut');
   if (hold) await page.click('.rc-intro button');
   await page.waitForSelector(hold ? '.rc-keep' : '.rc-ally');
   await page.evaluate(async () => {
