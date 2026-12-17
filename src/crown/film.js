@@ -1,4 +1,4 @@
-import { illustration, plate } from './film-plates.js';
+import { motion, reelCut } from './film-motion.js';
 import { leadIn } from './spoken.js';
 import { filmAudio } from './film-audio.js';
 import { screenplay } from './film-script.js';
@@ -26,7 +26,7 @@ export function scenes(j,keys) {
 export function watch(j,films,done=()=>{}) {
   const audio=filmAudio();
   const controls=new AbortController();
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const before=document.activeElement;
   const dialog=document.createElement('dialog');
   dialog.className='story-film';
@@ -44,9 +44,9 @@ export function watch(j,films,done=()=>{}) {
   const find=selector=>dialog.querySelector(selector);
   const pauseButton=find('.pause'),volumeButton=find('.volume');
   const canvas=find('canvas');
-  const art=illustration(canvas);
+  let art=motion(canvas,j,reduced);
   let raf,closed=false,paused=false,previous=null,changed=true;
-  let ready=false,queue=0,frame,picture,duration;
+  let ready=false,queue=0,asset,take,duration;
   let which=0,index=0,elapsed=0,start=0,length=0;
   const current=()=>films[which];
   const shot=()=>current().shots[index];
@@ -74,6 +74,7 @@ export function watch(j,films,done=()=>{}) {
     label(pauseButton,paused?'Play':'Pause',paused?play:pause);
     label(volumeButton,audio.muted?'Unmute':'Mute',audio.muted?mute:sound);
     audio.pause(paused||document.hidden);
+    if(ready)art.pause(paused||document.hidden);
   }
   function caption() {
     const film=current();
@@ -82,10 +83,15 @@ export function watch(j,films,done=()=>{}) {
       find('header b').textContent=film.title;
       document.title=film.title+' · The Last Door';
     }
-    find('header span').textContent=shot().place || film.place;
+    if(!find('.animate'))find('header span').textContent=shot().place || film.place;
     find('.dialogue b').textContent=shot().who;
     find('p').textContent=shot().line;
     changed=true;
+  }
+  function draw() {
+    const u=reduced?.56:elapsed/duration;
+    art.render(current(),shot(),asset,start+elapsed,u,elapsed,take);
+    changed=false;
   }
   async function load() {
     const token=++queue;
@@ -93,19 +99,23 @@ export function watch(j,films,done=()=>{}) {
     canvas.setAttribute('aria-busy','true');
     previous=null;
     audio.stop();
-    frame=plate(current(),shot(),j);
-    const [take,asset]=await Promise.all([audio.read(shot()),art.read(frame)]);
+    const [mix,source]=await Promise.all([audio.read(current(),shot()),art.read(current(),shot())]);
     if(closed || queue!==token)return;
-    duration=Math.max(shot().duration,take?take.duration+leadIn(shot())+.26:0);
+    asset=source;
+    take=mix.take;
+    duration=reelCut(current(),shot())?.duration ?? Math.max(shot().duration,take?take.duration+leadIn(shot())+.26:0);
     length+=duration-shot().duration;
-    ({picture,frame}=asset);
-    ready=changed=true;
+    // Compile a new set's shaders before starting the dialogue clock.
+    draw();
+    ready=true;
     canvas.removeAttribute('aria-busy');
-    audio.play(current(),index,take);
-    const next=current().shots[index+1] || films[which+1]?.shots[0];
+    audio.play(current(),index,mix);
+    art.pause(paused||document.hidden);
+    const film=current().shots[index+1]?current():films[which+1];
+    const next=current().shots[index+1] || film?.shots[0];
     if(next) {
-      audio.read(next);
-      art.read(plate(current().shots[index+1]?current():films[which+1],next,j));
+      audio.read(film,next);
+      art.preload(film,next);
     }
   }
   function advance() {
@@ -128,11 +138,7 @@ export function watch(j,films,done=()=>{}) {
         if(closed)return;
       }
       if(ready&&!document.hidden) {
-        if(changed||(!paused&&!reduced)) {
-          const u=reduced?.56:elapsed/duration;
-          art.render(current(),shot(),frame,picture,start+elapsed,u,reduced);
-          changed=false;
-        }
+        if(changed||(!paused&&!reduced))draw();
         find('.film-track div').style.transform='scaleX('+((start+elapsed)/length)+')';
       }
       raf=requestAnimationFrame(loop);
@@ -141,6 +147,23 @@ export function watch(j,films,done=()=>{}) {
   const title=document.title;
   const on=(node,event,fn)=>node.addEventListener(event,fn,{signal:controls.signal});
 
+  if(reduced){
+    const animate=document.createElement('button');
+    animate.className='animate';
+    animate.textContent='Play animation';
+    find('header span').append(animate);
+    on(animate,'click',()=>{
+      animate.remove();
+      reduced=false;
+      art.dispose();
+      art=motion(canvas,j,false);
+      if(ready)length-=duration-shot().duration;
+      elapsed=0;
+      find('header span').textContent=shot().place||current().place;
+      load().catch(finish);
+      pauseButton.focus({preventScroll:true});
+    });
+  }
   on(dialog,'cancel',e=>{e.preventDefault();finish();});
   on(dialog,'keydown',e=>{
     e.stopPropagation();

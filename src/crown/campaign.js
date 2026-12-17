@@ -85,7 +85,8 @@ function campaignMap() {
     <h1>${title}</h1>
     ${panel(room,journey.camp?season(journey):phase==='result'?2:0)}
     <div class="actions">${next('home',labels[phase] || 'Back to briefing')}
-      ${cleared?btn('story','▶ Story so far','minor'):''}</div>
+      ${cleared?btn('story','▶ Story so far','minor'):''}
+      ${journey.camp?btn('wreck','▶ Watch the wreck','film-link'):''}</div>
   </div><ol aria-label="Campaign missions">${steps}${coast}</ol>`);
 }
 
@@ -93,7 +94,7 @@ function cover() {
   page('cover',`<div class="art">${panel('gate',0)}
     <div class="caption"><small>Highmere &nbsp; / &nbsp; Dusk</small>
       <p>Highmere is falling. Bess still has one wagon and a sister locked in the cells below Fen’s feet.</p>
-      ${quote('Captain of the watch','Drop the gate, ranger. The city is lost.')}
+      ${quote('Captain of the watch','Drop the gate! That’s an order!')}
     </div></div>
     <div class="text">
     <small>${chapterName(0)}</small>
@@ -241,9 +242,9 @@ function camp() {
   const towns=houses.map(key=>works[key][0]).join(' · ');
   const report=[
     'The Magpie is in pieces. Turn her timbers into a home for the survivors before the rains come.',
-    'A thread of green circles Fen’s pupils. Last night a woman knocked beneath the fire. She wanted her house back.',
+    'A thread of green circles Fen’s pupils. A woman came to the fire and asked for her house back.',
     'Fen can see through the walls of Eyne. Tonight a wyvern follows the lights down to the coast.',
-    'The eighth hearth still burns. Fen’s eyes light the path home. From inside the stone, his own voice begs to be let out.',
+    'The eighth hearth still burns. Fen’s eyes light the path home. His voice calls to Bess from behind the door.',
   ][day];
   const jobs=choices[day].map(key=>{
     const [name,detail]=works[key];
@@ -399,6 +400,11 @@ root.addEventListener('click',e=>{
       break;
     case 'build':job=arg;battle();break;
     case 'tide':watch(journey,[tide(journey,season(journey))]);break;
+    case 'wreck':{
+      const film=screenplay('dawn',true,journey);
+      film.shots=film.shots.slice(film.shots.findIndex(s=>s.id==='sail'));
+      watch(journey,[film]);break;
+    }
     case 'coast':watch(journey,islandFilms(journey));break;
     case 'start':if(journey.camp){battle();break;}watch(journey,[screenplay(activeRoom(journey),false,journey)],battle);break;
     case 'retry':battle();break;

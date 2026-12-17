@@ -1,11 +1,12 @@
 import * as T from 'three';
-import { Stonework, iron, oak } from '../briarford-heraldry.js';
+import { Stonework, iron } from '../briarford-heraldry.js';
 import { shade, sides } from '../captains/sculpt.js';
 import { ease } from '../captains/rig.js';
 import { copper, gold, flash, ink } from './scene-env-spires.js';
 import { altar, portcullis, partition } from './scene-prison-art.js';
 import { prisonTheme } from './scene-prison.js';
 import { actor, drift, lightSet, put, sky, torches } from './film-stage.js';
+import { flooded, lastDoor, sluiceWheel } from './film-locks.js';
 import { sister } from './film-sisters.js';
 
 function evidence(world,tick,lights,mint) {
@@ -38,12 +39,15 @@ function evidence(world,tick,lights,mint) {
   for(let i=0;i<9;i++) {
     const x=i?Math.sin(i*6.89)*2.42:-1,z=i?-i*.818:.54;
     const boat=put(world,i?letter.clone():letter,x,.068,z);
+    const wick={x,y:.68,z,size:.25};
+    lights.push(wick);
     tick.push(t=>{
       boat.position.x=x+.141*Math.cos(t+i);
       boat.position.y=.085+.063*Math.sin(t*2.7+i);
       boat.rotation.set(.052*Math.sin(t),.22*Math.cos(i*.78+t),.091*Math.sin(t*2.2+i));
+      wick.x=boat.position.x;
+      wick.y=boat.position.y+.616;
     });
-    lights.push({x,y:.68,z,size:.25});
   }
 }
 
@@ -83,22 +87,30 @@ function props(world,tick,key,p,lights) {
       }
     }
   }
-  if(key==='choir'||key==='sluice') {
-    for(const i of key==='choir'?[-3.9,-1.19,1.51]:[-.98]){
-      const wheel=key==='sluice';
-      const site=altar({role:wheel?'lock':'bell'},p,()=>{}).mesh;
-      put(world,site,i,0,wheel?.56:-1.69,wheel?.97:.93);
-      tick.push((t,id)=>{
-        if(wheel)site.visible=id==='wheel';
-        else site.rotation.z=id==='chimes'?.08*Math.sin(t*6):0;
-      });
-    }
+  if(key==='sluice')sluiceWheel(world,tick);
+  if(key==='cells')flooded(world,tick);
+  if(key==='choir')for(const i of [-3.9,-1.19,1.51]){
+    const site=altar({role:'bell'},p,()=>{}).mesh;
+    put(world,site,i,0,-1.69,.93);
+    tick.push((t,id)=>site.rotation.z=id==='chimes'?.093*Math.sin(t*6+i):0);
   }
   drift(world,tick,p.fire?0xffaa28:p.accent);
 }
 
 export function prisonSet(world,tick,film,j) {
   const {key}=film,p=prisonTheme(key),lights=[];
+  world.userData.views={
+    paper:[[-2.81,1.83,2.76,-1.14,.437,.61],[-.92,.514,2.28,-.964,.381,.55]],
+    chimes:[[-2.91,1.69,5.44,-1.39,1.91,-1.79],[-.77,2.38,4.04,-1.19,1.87,-1.92]],
+    silence:[[-.79,1.78,4.04,-1.56,2.11,-.41],[.33,2.33,3.23,-1.41,2.41,-.38]],
+    rope:[[-1.36,2.45,5.08,.11,2.13,.46],[-.07,2.17,3.8,-.23,2.16,.29]],
+    wake:[[-1.72,2.19,1.52,1.8,.82,-.59,-.117],[-1.19,2.57,3.78,.73,2.31,0,0]],
+    reply:[[-1.76,2.42,5.55,.67,2.12,-.04],[-2.4,2.61,4.83,.812,2.23,-.13]],
+    wheel:[[-1.24,2.99,6.31,-.578,1.74,.38],[.73,2.09,5.86,-.79,1.88,.11]],
+    outside:[[.17,1.53,-.42,0,1.41,-4],[-.19,.67,-.84,0,.57,-4]],
+    slide:[[.84,1.37,3,.31,.2,-.21],[-.72,.52,-.57,.13,.29,-3.52]],
+    knocks:[[-.79,.21,-1.13,-.09,.41,-3.86],[.31,.37,-1.79,.13,.39,-3.59]],
+  };
   const quay=key==='dawn',fire=p.fire;
   sky(world,quay?['#2e4eff','#ff9651','#ffe395']:[p.mist,'#311a60','#130b29']);
   lightSet(world,fire?0x551951:p.dark,21,fire?0xff601e:p.sky);
@@ -124,8 +136,10 @@ export function prisonSet(world,tick,film,j) {
   props(world,tick,key,p,lights);
   torches(world,tick,lights,p);
 
-  const hero=quay?null:actor(world,'sniper',1.25,0,-.63);
+  const ranger=put(world,new T.Group());
+  const hero=quay?null:actor(ranger,'sniper',1.25,0,-.63);
   if(key==='warden') {
+    if(film.shots.some(s=>s.id==='slide'))lastDoor(world,tick,entrance.lock);
     const a=new Stonework();
     a.tube(gold,[[0,0,0,.067],[0,0,.662,.069],[0,0,.712,.131]],8);
     a.drum(0,.94,[[-.058,.24,copper],[.052,.244,gold],[.077,.18,flash],[.076,.147,ink]],8);
@@ -152,24 +166,33 @@ export function prisonSet(world,tick,film,j) {
     entrance.lock.position.y=4.256*open;
     gate.intensity=26+4*Math.sin(t*5)+46*open;
     const who=role(key,id);
+    const grip=id==='rope'?ease(.09,.69,u):0;
     for(const [name,{group,play}] of cast) {
       group.visible=who===name;
-      if(group.visible)play(t+.9,{turn:id==='threat'?.3*u:0,step:id==='reunion'?.79*ease(.1,.83,u):0,
+      const meet=id==='reunion'?ease(.1,.83,u):0;
+      const help=id==='rope'||id==='lastWord'||id==='wheel';
+      if(group.visible)play(t+.9,{turn:id==='threat'?.3*u:.43*meet,step:.79*meet+.29*grip,
+        gripOther:grip,handle:world.userData.wheel,reach:id==='rope'?grip:help?.76*ease(0,.29,u):.46*meet,bow:id==='wheel'?.29*(1-u):.057,look:.13*meet,
         charge:id==='threat'?.88*ease(.24,.78,u):0});
     }
-    if(rill)return rill(t,{turn:-.35*ease(.16,.72,u),step:id==='reunion'?-.93*ease(.13,.83,u):0});
-    const wake=id==='wake'?1-ease(.12,.97,u):0;
+    if(rill){
+      const meet=id==='reunion'?ease(.13,.83,u):0;
+      return rill(t,{turn:-.51*meet,step:-.93*meet,reach:.51*meet,look:-.16*meet,bow:.127*meet});
+    }
+    ranger.visible=!['light','paper','coin','chimes','outside','knocks'].includes(id);
+    if(!ranger.visible)return;
+    const wake=id==='wake'?1-ease(.055,.85,u):0;
     const shame=['wait','confess','ink','fare','know','memory','reckon'].includes(id);
-    hero(t,{down:id==='slide'||id==='knocks'?.33:wake,bow:shame?.44-.36*ease(.31,.8,u):.043,look:shame?.2*Math.cos(t):-.177,
-      turn:id==='knocks'?-1.88:id==='slide'||id==='reply'?-1.88*ease(0,.72,u):0,
-      reach:['reply','rope','lastWord'].includes(id)?ease(.04,.43,u):0});
+    hero(t,{gripOther:grip,step:-.32*grip,handle:id==='wheel'?null:world.userData.wheel,down:id==='slide'||id==='knocks'?.33:wake,bow:shame?.44-.36*ease(.31,.8,u):.043,look:shame?.2*Math.cos(t):-.177,
+      turn:id==='knocks'?-1.88:id==='slide'?-1.88*ease(0,.72,u):id==='reply'?-.61*ease(.57,.95,u):0,
+      reach:['reply','rope','lastWord','wait'].includes(id)?ease(.04,.43,u):0});
   });
 }
 
 function role(key,id) {
   if(key==='dawn')return 'bess';
+  if(['outside','knocks','slide','coin','light','paper','water','chimes','wake'].includes(id))return null;
   if(key==='warden')return ['offer','know','threat'].includes(id)?'gaoler':'ally';
-  if(['wheel','coin','light','paper','water','chimes','silence','wake'].includes(id))return null;
   if(id==='reckon')return 'ally';
   return ['sluice','choir','bridge'].includes(key)?'rill':'ally';
 }

@@ -12,9 +12,9 @@ import { islandMission,choices } from '../src/crown/settlement.js';
 test('all campaign branches and camp nights have the right spoken lines and artwork',async()=>{
   const takes=new Map(),files=new Set();
   function dialogue(beat) {
-    if(['listen','knocks','free','forest'].includes(beat.id)){
+    if(['listen','knocks','free','forest','break'].includes(beat.id)){
       assert.equal(takeId(beat),null);
-      assert.ok(['knock','exchange'].includes(beat.cue));
+      assert.ok(['knock','exchange','crash'].includes(beat.cue));
       return;
     }
     const id=takeId(beat), words=[beat.who||beat.speaker,beat.line];

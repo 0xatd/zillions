@@ -15,7 +15,7 @@ const shots={
   offer:'sisters2', know:'vault3', threat:'door1',
   outside:'door2', truth:'prison3', slide:'door3', knocks:'letter3',
   open:'answer0', return:'book-12', reunion:'sisters3', sail:'wake0',
-  hunt:'sea0', boat:'sea1', refuse:'sea2', home:'wake1', helm:'wake2',
+  hunt:'sea0', boat:'sea1', refuse:'sea2', shoal:'sea1',walk:'sea2',sorry:'sea2',home:'wake1', helm:'wake2',
   break:'sea3', beach:'wake3', shore:'allies3', forest:'eyne2', hear:'mark0',
 };
 const coast={

@@ -5,24 +5,24 @@ export const companions = {
     name:'Pell',role:'Sentinel',panel:0,
     ability:'Draws enemies away and shields you both.',
     bond:'Pell taught Fen the three knocks for a living soul trapped under stone. He was down in the cells trying to get people out when his pupil dropped the gate.',
-    first:'I taught you that signal on the kitchen table. You were five. You made me practice until my fingers hurt.',
-    answer:'I told them you couldn’t hear us over the fighting. What do I tell them now?',
+    first:'Up you get, lad. Same as when you fell off the roof.',
+    answer:'You let me swear to her you couldn’t hear.',
     last:'Pell takes Fen’s hand. For once it’s the old man who’s shaking. Fen taps three times against his palm.',
   },
   danny:{
     name:'Nix',role:'Shadow thief',panel:1,
     ability:'Strikes three foes and marks them for Fen’s follow-up shots.',
     bond:'The last time Nix saw Fen, the ranger was turning the key on his cell. Nix had stolen ferry tickets for families who could never have paid. He knows exactly what a locked door costs.',
-    first:'I spent three winters wondering what I’d say to you if we ever traded places. Up you get.',
-    answer:'I’d have dropped it too. You wanted me to say that, didn’t you?',
+    first:'Well, well. How do you like my old cell?',
+    answer:'I’d have shut it too. I’d have lied better.',
     last:'Nix holds out his wrists. Fen puts the Gaoler’s keys in his hands. Nix chooses one, puts it in his pocket and throws the rest into the surf.',
   },
   vesper:{
     name:'Vesper',role:'Moth weaver',panel:2,
     ability:'Heals you both and stuns nearby enemies.',
     bond:'Vesper tended the prison infirmary. She put her first patient on the last wagon herself. Her second was too sick to climb the stairs. She keeps counting the steps between them.',
-    first:'I got one of mine onto your wagon. Did she still have a little blue blanket?',
-    answer:'I kept thinking, if I’d carried them in the other order, which one would I be looking for now?',
+    first:'The little girl in blue. Did she make it across?',
+    answer:'She wore her knuckles raw, Fen. I dressed them.',
     last:'Vesper finds the blue blanket drying by a fire. Both patients are underneath it. Fen tries to walk past. She lifts one corner to make room for him.',
   },
 };
@@ -39,9 +39,9 @@ export const script = {
     shots:[
       'The captain orders Fen to drop the gate. Bess, the last wagon driver, asks him to listen for her sister Rill in the cells below.',
       'Nine wagons cross. Sixty-three people live. With the Drowned on his heels, Fen hears three knocks.',
-      'He tells Bess the cells are empty and drops the gate. Highmere falls. The wall gives way beneath him.',
+      'He tells Bess nobody answered and drops the gate. Highmere falls. The wall gives way beneath him.',
     ],
-    speaker:'Fen',line:'The cells are empty, Bess. Go.',
+    speaker:'Fen',line:'Nobody answered, Bess. Go.',
     turn:'He knows the sound. He also knows who will die if he waits. He can live with pulling the lever. He can’t live with what he says afterward.',
   },
   cells:{
@@ -53,7 +53,7 @@ export const script = {
       'At the north door, Fen’s hands shake so badly the keys rattle against the lock. The hand that reached through the bars steadies his.',
       'Two keys turn. Three taps come from the pipes beyond the door. This time Fen taps back. The answering noise is almost deafening.',
     ],
-    speaker:'Fen',line:'I hear you. Keep knocking. I’ll find you.',
+    speaker:'Fen',line:'I hear you! Keep doing that!',
     turn:'On the wall, a number made him feel safe. Below it, he is afraid of the answer.',
   },
   kiln:{
@@ -89,7 +89,7 @@ export const script = {
       'Rill thanks Fen for coming back. For one breath he lets her believe he came on purpose.',
       'He tells her he heard the knocks and lied to Bess. Rill heard every word through the grate. She puts his hands back on the wheel and goes to get a man with one leg.',
     ],
-    speaker:'Rill',line:'Hold the wheel, ranger.',
+    speaker:'Rill',line:'I heard that too, Fen. It’s a grate.',
     turn:'He risks losing their trust while he still needs their help. She gives him a job. Forgiveness can wait.',
   },
   choir:{
@@ -97,11 +97,11 @@ export const script = {
     goal:'Silence three bells by standing in their rings. Get the prisoners to the north door.',
     tip:'Watch the floor as you approach. Step into the ring just after a strike and hold for three seconds.',
     shots:[
-      'Above the ward, bronze bells sound the evacuation order on a loop. Every stairwell echoes with Fen’s own words. All clear.',
-      'The keepers of the bells sing the order back to him. Fen has to get close enough to feel his teeth shake before he can silence each one.',
+      'Above the ward, bronze bells sound the evacuation order on a loop. Every stairwell echoes with Fen’s own words. “Nobody answered, Bess. Go.”',
+      'The keepers of the bells sing the lie back to him. Fen has to get close enough to feel his teeth shake before he can silence each one.',
       'He tears a strip from his green cloak and binds the clapper. In the silence Rill hears the tide turn. Her ship is moored beneath the city.',
     ],
-    speaker:'Fen',line:'I thought they’d stop when I told the truth.',
+    speaker:'Fen',line:'How many times have they played that?',
     turn:'He discovers how far his words have traveled. Admitting the lie was only the beginning of undoing it.',
   },
   bridge:{
@@ -113,7 +113,7 @@ export const script = {
       'Three times the Drowned cut the line. Three times Fen turns around. With every crossing the bolts come farther out of the stone.',
       'Fen reaches the far side last. Rill holds out a rope from her ship. It’s still moored beneath the city.',
     ],
-    speaker:'Rill',line:'You’re allowed to take my hand, ranger.',
+    speaker:'Rill',line:'Give me your hand. Fen!',
     turn:'He is trying to make the debt come out even. Accepting help makes that impossible.',
   },
   warden:{
@@ -122,10 +122,10 @@ export const script = {
     tip:'The Gaoler changes his attack twice. Avoid the marked ground and keep an active item ready for his reinforcements.',
     shots:[
       'The Gaoler waits below the River Gate. Behind his gilded iron mask is the voice Fen heard giving orders on the wall. He holds up one key. One man may leave.',
-      'The bell strikes. In the ringing Fen hears the wagon driver asking again if the cells are empty. He says no. He has to keep saying it with every blow.',
+      'The Gaoler offers him the key again. Fen can hear the others struggling on the stairs behind him. He waits until the last of them is through.',
       'The mask cracks. Fen takes the key and climbs to the door. The lock only turns from the quay. A mooring rope creaks overhead.',
     ],
-    speaker:'Fen',line:'There are people down here. Please.',
+    speaker:'Fen',line:'Can anybody hear me? There are people down here!',
     turn:'He could try to get himself out. Instead he puts everyone’s life, including his own, in the hands of someone on the other side.',
   },
   dawn:{

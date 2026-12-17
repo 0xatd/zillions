@@ -1,7 +1,7 @@
 // Key the take by the full line and speaker. Reordering shots or changing
 // companions must never silently put another character's words in their mouth.
 export function takeId({who,speaker,line}) {
-  if(!line || ['Three knocks.','Three taps travel up the pipes.','Fen knocks three times. Someone answers.'].includes(line))return null;
+  if(!line || ['The mast snaps.','Three knocks.','Three taps travel up the pipes.','Fen knocks three times. Someone answers.'].includes(line))return null;
   let hash=2166136261;
   for(const c of (who||speaker)+'|'+line)hash=Math.imul(hash^c.charCodeAt(0),16777619);
   return (hash>>>0).toString(36);

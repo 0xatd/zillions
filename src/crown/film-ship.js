@@ -66,21 +66,21 @@ function rigging() {
     };
     for(let i=0;i<16;i++){
       const strip=(j)=>Array.from({length:10},(_,k)=>[...surface(j,k),
-        i===0||i===15||k===9?gold:i%2?0x272657:0x171535]);
-      a.patch(night,[strip(i),strip(i+1)],{flat:true});
+        i===0||i===15||k===9?gold:i%2?0xa31933:0x8c1029]);
+      a.patch(oxblood,[strip(i),strip(i+1)],{flat:true});
     }
-    // Ivory wings and a ruby breast on the black sail.
+    // Gold wings on the red sail, including in the live fallback.
     for(const s of sides) {
       for(let k=0;k<3;k++){
         const wing=[[.16,3.554-k*.315],[1.12-k*.121,3.93-k*.503],[1.79-k*.34,4.43-k*.683],
           [1.318-k*.297,3.687-k*.505],[.37,3.204-k*.301]];
-        a.facet(canvas,wing.map(([x,b])=>[s*x+.159,b,1.002]),[s*.841+.16,3.776-k*.421,1.019,flash]);
+        a.facet(gold,wing.map(([x,b])=>[s*x+.159,b,1.002]),[s*.841+.16,3.776-k*.421,1.019,flash]);
       }
       a.tube(cord,[[0,5.461,.09,.026],[s*3.46,.302,.48,.039]],5);
       a.tube(cord,[[s*r,y,.04,.036],[s*2.16,.285,.611,.032]],5);
       a.tube(ash,[[s*r,y,.04,.079],[s*(r+.152),y,.04,.068]],6);
     }
-    a.oval(poppy,.149,3.25,1.021,.27,.522,.124,6,3);
+    a.oval(gold,.149,3.25,1.021,.27,.522,.124,6,3);
     a.tube(gold,[[.172,3.641,1.016,.094],[.173,4.038,1.011,.013]]);
   }
   const banner=(i,y)=>[-i*.552,6.047+y-.14*Math.sin(i*1.74),.14*Math.sin(i*1.64)];

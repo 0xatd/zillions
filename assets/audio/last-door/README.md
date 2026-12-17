@@ -14,6 +14,6 @@ These original campaign lines use synthetic voices rendered locally with [Kokoro
 | Guard | am_michael + am_liam | 72% |
 | Narrator | bf_isabella + bf_lily | 71% |
 
-The captain and the Gaoler are one person. Rill reads her own letter. The bells and the voice inside the stone use Fen’s voice with delayed reflections. The final voice doubles Fen at a lower pitch. Only the quoted words are spoken after the knocks.
+The captain and the Gaoler are one person. Rill reads her own letter. The bells and the voice inside the stone use Fen’s voice with delayed reflections. The final voice doubles Fen at a lower pitch. The final line begins after the three knocks.
 
-For a changed line, pass the shot or battle beat to `takeURL(takeId(beat))` in [spoken.js](../../../src/crown/spoken.js). The speaker and subtitle determine the filename. The four sound-only shots use the knock instrument. Keep battle takes within the four-second caption window. The film extends the hold for longer takes. Run `node --test tests/crown-voices.test.mjs` and the campaign browser test after recording.
+For a changed line, pass the shot or battle beat to `takeURL(takeId(beat))` in [spoken.js](../../../src/crown/spoken.js). The speaker and subtitle determine the filename. Four sound-only shots use the knock instrument. The fifth uses the [Magpie soundtrack](../../crown/motion/README.md) for the mast breaking. Keep battle takes within the four-second caption window. The film extends the hold for longer takes. Run `node --test tests/crown-voices.test.mjs` and the campaign browser test after recording.

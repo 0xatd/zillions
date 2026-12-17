@@ -71,7 +71,7 @@ try {
   await p.waitForFunction(()=>window.dialogueSources.some(s=>s.context.state==='running' && s.context.currentTime>.2));
   await p.click('.story-film .pause');
   await p.waitForFunction(()=>window.dialogueSources.at(-1).context.state==='suspended');
-  assert.match(await p.textContent('.dialogue'),/city is lost/);
+  assert.match(await p.textContent('.dialogue'),/Drop the gate/);
   await p.click('.story-film .next-line');
   assert.match(await p.textContent('.dialogue'),/sister/);
   await p.waitForFunction(()=>window.dialogueSources.length===2);
@@ -148,7 +148,7 @@ try {
   await p.waitForFunction(()=>window.dialogueSources.at(-1).context.state==='suspended');
   assert.match(await p.textContent('.dialogue'),/Bess/);
   for(let i=0;i<3;i++)await p.click('.story-film .next-line');
-  assert.match(await p.textContent('.dialogue'),/Magpie/);
+  assert.match(await p.textContent('.dialogue'),/borrow your ship/);
   await p.click('.story-film .cut');
   await p.waitForSelector('.end');
   await p.reload();

@@ -2,7 +2,9 @@
 // changes a game camera. Frame a fixed wide aperture, including on resize.
 import * as T from 'three';
 import { finishes } from './scene-paint.js';
-import { ease, guide } from '../captains/rig.js';
+import { ease } from '../captains/rig.js';
+import { collapse, grate } from './film-siege.js';
+import { direction, features, gesture, knock, vesperSpeech } from './film-acting.js';
 import { fen, protagonist } from './scene-actors-heroes.js';
 import { rival } from './scene-opponents.js';
 import { riverGate } from './scene-env-keep.js';
@@ -25,6 +27,7 @@ export function put(world,node,x=0,y=0,z=0,s=1,yaw=0) {
 export function disposeSet(world) {
   const used=new Set();
   world.traverse(o=>{
+    if(o.shadow?.dispose)used.add(o.shadow);
     if(o.geometry)used.add(o.geometry);
     if(o.material)used.add(o.material);
     if(o.isInstancedMesh)used.add(o);
@@ -54,9 +57,14 @@ export function sky(world,colors,sun) {
 
 export function lightSet(world,haze,range,back,fill=0x9397ff) {
   world.fog=new T.Fog(haze,5,range);
-  put(world,new T.DirectionalLight(0xffdaa2,2.07),-6,8,5);
-  put(world,new T.DirectionalLight(back,2.86),5,4,-6);
-  world.add(new T.HemisphereLight(0xffebfc,fill,1.01));
+  const key=put(world,new T.DirectionalLight(0xffdaa2,1.83),-6,7,6);
+  key.castShadow=true;
+  Object.assign(key.shadow.camera,{left:-6,right:6,bottom:-6,top:6,near:.2,far:27});
+  key.shadow.mapSize.set(1024,1024);
+  key.shadow.normalBias=.015;
+  key.shadow.bias=-.00032;
+  put(world,new T.DirectionalLight(back,3.27),5,3,-6);
+  world.add(new T.HemisphereLight(0xffebfc,fill,.83));
 }
 
 // Sparse, deterministic embers, fireflies or sheets of rain.
@@ -84,26 +92,44 @@ export function drift(world,tick,color,rain=false) {
 }
 
 export function actor(world,role,x,z,yaw,dungeon=true,eyes=0) {
-  const aim={look:0,bow:0,reach:0};
-  function direct(r) {
-    r.head.rotation.y+=aim.look;
-    r.head.rotation.x+=aim.bow;
-    guide(r.right.hand,aim.reach,-.31,1.72,.83,-1.12,.18,.4);
-  }
-  const player=role==='sniper'?fen(dungeon,direct,eyes):
+  const player=role==='sniper'?fen(dungeon,gesture,eyes,features):
     role==='gaoler'?rival({kind:'boss'},{kind:'delve'}):
-    typeof role==='function'?role():protagonist({key:role},{kind:'delve'});
+    typeof role==='function'?role():protagonist({key:role},{kind:'delve'},{gesture,features});
   const node=put(world,player.node,x,0,z,1,yaw);
+  const head=node.getObjectByName('head');
+  const speaker=head?.userData.speaker||({sniper:'Fen',turtle:'Pell',danny:'Nix',vesper:'Vesper'})[role];
+  const speak=role==='vesper'?vesperSpeech(head):null;
+  let scene=world;
+  while(scene.parent)scene=scene.parent;
+  if(speaker==='Fen')scene.userData.heroHead=head;
+  const target=new T.Vector3();
   const shadow=put(world,new T.Mesh(new T.CircleGeometry(1,28),
     new T.MeshBasicMaterial({color:0x0c0520,transparent:true,opacity:.55,depthWrite:false})),x,.024,z);
   shadow.rotation.x=-Math.PI/2;
   shadow.scale.y=.65;
   return (t,pose={})=>{
-    const {look=0,bow=0,reach=0,turn=0,walk=0,offset=0,step=0}=pose;
-    Object.assign(aim,{look,bow,reach});
+    const {turn=0,walk=0,offset=0,step=0}=pose;
     node.rotation.y=yaw+turn;
     node.position.z=shadow.position.z=z+offset;
     node.position.x=shadow.position.x=x+step;
+    if(speaker){
+      const d=direction(speaker,scene.userData.frame,pose,t);
+      if(pose.handle) {
+        // Solve the wrist in the actor's own space. Keep the same
+        // handle in each palm throughout the turn.
+        const fen=speaker==='Fen';
+        target.set(fen?.727:-1.03,fen?.727:0,.034);
+        pose.handle.localToWorld(target);
+        d.handle=node.worldToLocal(target);
+      }else if(pose.gripOther){
+        const fen=speaker==='Fen';
+        target.set(fen?-.11:-.24,fen?2.085:2.041,.212);
+        d.handle=node.worldToLocal(target);
+        d.take=pose.gripOther;
+      }
+      head.userData.direction=d;
+      speak?.(d);
+    }
     player.pose({time:t,move:walk,...pose});
   };
 }
@@ -117,6 +143,12 @@ export function torches(world,tick,lights,palette={}) {
 export function city(world,tick) {
   sky(world,['#141341','#54356f','#f9683b','#ffb55a'],[371,153,41,'#ffc59d']);
   lightSet(world,0x573167,49,0xff5918);
+  const metal=grate(world);
+  collapse(world,tick);
+  world.userData.views={
+    promise:[[.38,2.47,5.42,-.85,2.16,.12],[-.81,2.97,4.41,-.9,2.13,.36]],
+    order:[[-3.12,3.64,10.43,0,2.42,-1],[1.21,2.83,9.41,0,2.03,-.52]]
+  };
   const gate=put(world,riverGate(()=>{}),-3,-.62,-13,1.06);
   const roof=new Stonework();
   const flame=shade(0xff8423,2.1);
@@ -145,13 +177,13 @@ export function city(world,tick) {
   drift(world,tick,0xffb42e);
   for(let i=0;i<6;i++){
     const raider=infantry({kind:'raider',side:1},{kind:'hold'});
-    const node=put(world,raider.node,4.2-1.41*i,0,-1.89);
+    const node=put(world,raider.node,4.2-1.41*i,0,-1.89,.9+.1*Math.cos(i*19),.14*Math.sin(i));
     tick.push((t,id,u)=>{
-      node.visible=id==='fall'&&u>.34;
+      node.visible=id==='order'||id==='fall';
       if(node.visible) {
-        const q=(u-.34)*3;
-        node.position.y=-2.7+3.23*ease(0,1,q-i*.07)-.52*ease(1.24,1.57,q);
-        node.position.z=-2.94+q*.82;
+        const q=id==='order'?.24+.57*u:u<.306?.811:(u-.306)*2.14+.811;
+        node.position.y=-2.7+4.006*ease(0,1,q-i*.049)-1.29*ease(1.1,1.49,q-.17*Math.sin(i));
+        node.position.z=-4.28+q*(1.43+.15*Math.cos(i*23));
         raider.pose({time:t,phase:t*1.82+i,move:1});
       }
     });
@@ -164,25 +196,46 @@ export function city(world,tick) {
   tick.push((t,id,u)=>{
     const fall=id==='fall'?ease(.28,.98,u):0;
     const listen=id==='listen'?ease(.12,.43,u):0;
+    const then=u*world.userData.frame.shot.duration;
+    const tap=(id==='promise'||id==='listen')?knock(then-.64):0;
+    const grip=id==='promise'?ease(0,.117,u)*ease(.71,.46,u):0;
+    const danger=id==='order'?ease(.12,.74,u):id==='fall'?ease(.27,0,u):0;
+    metal(t,tap);
     gate.rotation.z=fall*.38;
     gate.position.y=-.62-8.7*fall;
     fire.intensity=(156+31*Math.sin(t*5))*(1+fall*2);
     car.node.position.x=-5.8+1.68*t;
     car.turn(t*1.27);
-    bess(t,{turn:id==='fall'?-1.12*ease(0,.3,u):0,offset:id==='fall'?u*7:0,step:id==='fall'?-u*3:0,walk:id==='fall'?1:0});
+    bess(t,{turn:id==='fall'?-1.12*ease(0,.3,u):.65*danger,
+      offset:id==='fall'?u*7:0,step:id==='fall'?-u*3:0,walk:id==='fall'?1:0,
+      bow:grip*.34,look:grip*.28+.42*danger,grip,tap});
     const lie=id==='lie'?ease(.1,.66,u):0;
-    play(t,{bow:.05+listen*.56+lie*.24,look:-.11+.26*listen+.86*lie,down:fall,reach:id==='hold'?ease(.04,.4,u):0});
+    play(t,{bow:.05+listen*.51+lie*.21+.36*grip-.052*tap,look:-.16+.19*listen+.38*lie-.41*danger,
+      turn:-.85*danger,down:fall,reach:id==='hold'?ease(.04,.4,u)*ease(.95,.72,u):0});
   });
 }
 
 export function frameSet(world,camera,tick) {
   finishes(world).update();
-  return (shot,t,u)=>{
-    const [a,b=a]=shot.camera;
+  world.traverse(part=>{
+    if(!part.material?.isMeshLambertMaterial)return;
+    part.castShadow=part.material.name.startsWith('captain_');
+    part.receiveShadow=true;
+  });
+  const focus=new T.Vector3();
+  return (shot,t,u,speech)=>{
+    world.userData.frame={shot,u,speech};
+    const [a,b=a]=world.userData.views?.[shot.id]||shot.camera;
     const [x,y,z,i,j,k,roll=0]=a.map((v,n)=>v+(b[n]-v)*u);
-    camera.position.set(x,y,z);
-    camera.lookAt(i,j,k);
-    camera.rotateZ(roll);
+    const shock=shot.id==='fall'?ease(.288,.312,u)*ease(.78,.344,u):0;
+    camera.position.set(x+.086*shock*Math.sin(51*t),y+.14*shock*Math.cos(39*t),z);
     for(const update of tick)update(t,shot.id,u);
+    if(shot.id==='wake'&&world.userData.heroHead){
+      world.userData.heroHead.getWorldPosition(focus);
+      focus.y-=.153;
+    }else focus.set(i,j,k);
+    camera.lookAt(focus);
+    camera.rotateZ(roll+.021*shock*Math.sin(44*t));
+    return camera.position.distanceTo(focus);
   };
 }

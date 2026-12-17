@@ -1,3 +1,4 @@
+import { reelCut, reelURL } from './film-motion.js';
 import { castVoices, leadIn } from './spoken.js';
 import { signal, storyMix } from './command-audio.js';
 
@@ -84,13 +85,44 @@ export function filmAudio() {
   }
   open();
   const cast=castVoices(ctx);
+  const controller=new AbortController();
+  let stems;
+  async function load(name) {
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(6000)]);
+    try{
+      const file=await fetch(reelURL(name+'.mp3'),{signal});
+      if(!file.ok)throw Error(name);
+      return await ctx.decodeAudioData(await file.arrayBuffer());
+    }catch{
+      if(!controller.signal.aborted)console.warn('Storm soundtrack unavailable',name);
+      return null;
+    }
+  }
+  async function read(film,shot) {
+    const take=cast.read(shot);
+    if(!ctx||!reelCut(film,shot))return {take:await take};
+    stems??=Promise.all([load('weather'),music?load('strings'):null]);
+    const [effects,score]=await stems;
+    return {take:await take,effects,score};
+  }
+  function excerpt(buffer,cut,at,level) {
+    if(!buffer)return;
+    const source=ctx.createBufferSource(),gain=ctx.createGain();
+    source.buffer=buffer;
+    gain.gain.value=0;
+    gain.gain.linearRampToValueAtTime(level,at+.012);
+    gain.gain.setValueAtTime(level,at+cut.duration-.013);
+    gain.gain.linearRampToValueAtTime(0,at+cut.duration);
+    source.connect(gain).connect(track);
+    source.start(at,cut.offset,cut.duration);
+  }
   function stop() {
     cast.stop();
     track?.disconnect();
     track=null;
   }
   return {
-    stop,read:cast.read,
+    stop,read,
     get muted(){return muted;},
     toggle() {
       muted=!muted;
@@ -98,19 +130,25 @@ export function filmAudio() {
       open();
       if(ctx)master.gain.setTargetAtTime(muted?0:volume*.83,ctx.currentTime,.018);
     },
-    play(film,index,take) {
+    play(film,index,{take,effects,score}) {
       if(!ctx)return;
       stop();
       track=ctx.createGain();
       const shot=film.shots[index],at=ctx.currentTime+.02;
-      track.gain.value=take?.32:.74;
       track.connect(master);
-      scoreShot(ctx,track,film.key,shot,index,at,music);
+      const cut=reelCut(film,shot);
+      if(cut && effects) {
+        excerpt(effects,cut,at,1);
+        excerpt(score,cut,at,Math.min(music*2,1.32));
+      }else{
+        track.gain.value=take?.32:.74;
+        scoreShot(ctx,track,film.key,shot,index,at,music);
+      }
       cast.play(take,master,at+leadIn(shot));
     },
     pause(value) {
       if(ctx)(value?ctx.suspend():ctx.resume()).catch(()=>{});
     },
-    dispose(){stop();cast.dispose();ctx?.close().catch(()=>{});}
+    dispose(){controller.abort();stop();cast.dispose();ctx?.close().catch(()=>{});}
   };
 }
