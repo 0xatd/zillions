@@ -275,6 +275,27 @@ try {
   await p.waitForSelector('#page-warden:visible');
   await p.click('a.play');
   await p.waitForSelector('.brief');
+  // Act on the new map before the browser has captured its first frame.
+  // An interrupted transition must neither swallow input nor reject ready
+  // without a handler.
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  const beforeBrowse=await saved();
+  await p.evaluate(()=>{
+    const root=document.querySelector('#chronicle');
+    const watch=new MutationObserver(()=>{
+      if(!root.matches('.itinerary')) return;
+      watch.disconnect();
+      root.querySelector('[data-do="replay-0"]').click();
+    });
+    watch.observe(root,{childList:true});
+    root.querySelector('[data-do="map"]').click();
+  });
+  await p.waitForSelector('.replay');
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('.itinerary');
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('.brief');
+  assert.equal(await saved(),beforeBrowse);
   for (const [width,height] of [[320,568],[568,320],[390,844],[1024,768]]) {
     await p.setViewportSize({width,height});
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);

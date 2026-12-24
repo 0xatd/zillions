@@ -59,7 +59,10 @@ function page(name,html,init) {
   if(!root.className || root.hidden || !document.startViewTransition || reducedMotion.matches) return render();
   // Keep the outgoing illustration in view while the next page comes in.
   root.inert=true;
-  document.startViewTransition(()=>{root.inert=false;render();});
+  const transition=document.startViewTransition(()=>{root.inert=false;render();});
+  // A second choice can arrive before the first crossfade starts. The
+  // browser cancels that animation, but still applies both page updates.
+  transition.ready.catch(error=>{if(error.name!=='AbortError') throw error;});
 }
 function levelPicker() {
   return `<label class="level">Difficulty <select id="challenge">${Object.keys(difficulties).map(level=>
