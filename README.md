@@ -44,9 +44,19 @@ Press S to stop firing or H to stand and fire. After panning or inspecting
 the map, give an order or press Space to follow immediately. Otherwise the
 camera returns on its own after a short look.
 
-Use **Campaign map** to see the six missions across three chapters. In the
-first two missions you can toggle **Battle tips** in the pause menu.
-The campaign button on the main menu remembers your active save.
+The campaign button remembers your active save and opens **Campaign map**
+when you return. Choose **Continue** to resume your checkpoint or **Replay**
+to play a cleared mission again, even after landfall. A replay leaves your
+save untouched. Unreached missions appear as **????**. Use the up and down
+arrows to preview available missions. Enter opens the selection. Escape
+returns to the story. Starting over asks before replacing a completed run.
+Use **Scenes** to watch a cleared mission’s story. In the first two missions you can toggle
+**Battle tips** in the pause menu.
+
+Each mission has a short scene before play and after victory. Pause, advance a
+line or skip into play. A retry goes straight into combat. Use **Campaign map**
+to watch a cleared mission again or play **Story so far** with your companion
+and route. After the final three knocks, **Watch the ending** replays the voyage.
 
 Fen keeps his equipped items and unused supplies from the siege through
 all five rooms. He starts the escape at level 1 with 30 gold. From there,

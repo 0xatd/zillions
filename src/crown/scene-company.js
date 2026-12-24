@@ -1,3 +1,4 @@
+import { wildlife } from './scene-wildlife.js';
 import { poseTime, windup } from './scene-timing.js';
 import * as THREE from 'three';
 import { rival } from './scene-opponents.js';
@@ -57,7 +58,7 @@ function loadWagon(a,id) {
   return 0;
 }
 
-function wagon(mission) {
+export function wagon(mission) {
   const a=new Stonework();
   a.block(oak,0,.371,0,1.57,.444,2.4);
   a.block(ash,0,.76,0,1.604,.145,2.38);
@@ -92,7 +93,7 @@ function wagon(mission) {
 
 function makeActor(u,mission) {
   const leader=u.kind==='champion'||u.kind==='boss';
-  const actor=leader ? rival(u,mission) :
+  const actor=mission?.room==='coast'&&u.side ? wildlife(u.kind) : leader ? rival(u,mission) :
     u.kind==='hero'||u.kind==='companion' ? protagonist(u,mission) : u.kind==='wagon' ? wagon(mission) : infantry(u,mission);
   actor.surface=actor.node.children.find(m=>m.material?.name==='captain_cloth');
   actor.scale=actor.node.scale.clone();
@@ -134,17 +135,19 @@ function stepActor(a,u,g,dt,reduced) {
   a.stride+=Math.min(.9,distance);
   a.walk+=(motion-a.walk)*(1-Math.exp(-dt*16));
   const hit=saturate(1-(t-a.hit)/.24);
-  const time=t-u.attack;
+  const smash=u.smashAt<=t ? u.smashAt : -10;
+  const time=t-Math.max(u.attack,u.slamAt ?? -10,smash);
   const release=windup(u.kind);
   const swing=saturate(1-(time-release)/.334);
   if(a.surface?.material)a.surface.material.emissive.setRGB(.47*hit,.144*hit,.064*hit);
   if(a.pose) {
     if(u.respawn>0) a.down=Math.min(1,a.down+dt*1.5);
     else a.down=0;
-    const tell=u.side && g.zones?.find(z=>z.id===u.id && z.side===1);
-    const cast=tell ? saturate((tell.until-t)/(u.kind==='boss'?1.65:1.3)) : saturate(1-(t-a.cast)/.623);
+    const tell=u.strike || u.side && g.zones?.find(z=>z.id===u.id && z.side===1);
+    const cast=u.strike ? 1-.42*saturate((t-tell.start)/(tell.until-tell.start))
+      : tell ? saturate((tell.until-t)/(u.kind==='boss'?1.65:1.3)) : saturate(1-(t-a.cast)/.623);
     a.pose({time:t,offset:(u.id*7.279)%31,move:a.walk,phase:a.stride/a.strideLength,
-      hit,down:a.down,fromLastPose:true,reduced,
+      hit,down:u.openUntil>t?.25:a.down,fromLastPose:true,reduced,
       charge:time<release?saturate(time/release):0, recovery:time>=release?swing:0,
       cast,skill:a.skill,shroud:u.hidden?1:0,triumph:g.outcome===(u.side===1?'lost':'won')?1:0});
   } else if (a.turn) {
@@ -166,7 +169,7 @@ export function company(world) {
       }
       let a=living.get(u.id);
       if(!a) {
-        const key=u.kind+u.side+(u.kind==='champion'?u.lane:'');
+        const key=u.kind+u.side+(u.jailer || (u.kind==='champion'?u.lane:''));
         a=reserve.get(key)?.pop();
         if(!a) {
           a=makeActor(u,g.mission);

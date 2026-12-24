@@ -1,3 +1,4 @@
+import { coastScene, coastPalette } from './scene-coast.js';
 import { body } from './scene-target.js';
 import { flames } from './scene-flame.js';
 import * as THREE from 'three';
@@ -15,10 +16,10 @@ const overview=new THREE.Vector3(-.174,1.041,1).normalize();
 // Orthographic projection keeps attack ranges and mouse travel independent
 // of which side of the river the player sees. Every public point is CSS
 // pixels relative to the client viewport, including during camera motion.
-export function campaignView(camera,defend=false,delve=false) {
+export function campaignView(camera,defend=false,delve=false,lockup=false) {
   const at=new THREE.Vector3(), where=new THREE.Vector3();
   const unit=new THREE.Vector3(), ray=new THREE.Vector3();
-  let detached=false, ready=false, factor=defend ? .926:delve ? .693:1, height, rect;
+  let detached=false, ready=false, factor=defend ? .926:lockup ? .87:delve ? .693:1, height, rect;
   function resize(bounds) {
     rect=bounds;
     const aspect=rect.width/rect.height;
@@ -42,7 +43,7 @@ export function campaignView(camera,defend=false,delve=false) {
     at.set(clamp(x,2,78),0,clamp(z,3,61));
     pose();
   }
-  function update(hero,dt,reduced) {
+  function update(hero,dt,reduced,jailer) {
     if (detached)return;
     where.set(hero.x,0,hero.z);
     // Looking past the gate reveals the incoming ranks above the wall
@@ -51,7 +52,15 @@ export function campaignView(camera,defend=false,delve=false) {
     const room=clamp((rect.height-610)/130,0,1);
     const climb=delve&&rect.height<500 ? .093:.031;
     const min=rect.width<rect.height ? .026 : .066+climb*extra;
-    const ahead=height*(min+room*(.114-min+.115*extra));
+    let ahead=height*(min+room*(.114-min+.115*extra));
+    if(lockup && rect.height>=620) ahead+=height*.074*extra;
+    if(jailer && rect.height>=620) {
+      // Frame the entire warning without detaching or pushing Fen
+      // under the command deck. Keep a manual camera untouched.
+      const offset=(hero.z-jailer.z)*overview.z+(hero.x-jailer.x)*overview.x;
+      const weight=clamp((16-Math.hypot(hero.x-jailer.x,hero.z-jailer.z))/5,0,1);
+      ahead+=(clamp(offset*.57+.9,-height*.18,height*.274)-ahead)*weight;
+    }
     where.z-=ahead;
     where.x+=ahead*.174;
     at.lerp(where,(reduced||!ready)?1:1-Math.exp(-dt*10.8));
@@ -160,8 +169,8 @@ export function createScene(canvas,g,paint={}) {
   const world=new THREE.Scene();
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.5,160);
   const delve=g.mission.kind==='delve';
-  const view=campaignView(camera,g.mission.kind==='hold',delve);
-  const palette=delve?prisonTheme(g.room):seasonFor(g.mission);
+  const view=campaignView(camera,g.mission.kind==='hold',delve,g.room==='cells'||!!g.coast);
+  const palette=g.coast?coastPalette:delve?prisonTheme(g.room):seasonFor(g.mission);
   const lights=[];
   world.background=new THREE.Color(palette.haze);
   world.fog=new THREE.Fog(palette.haze,76,104);
@@ -187,7 +196,7 @@ export function createScene(canvas,g,paint={}) {
   // per torch would force all meshes to shade the entire city every frame.
   const braziers=Array.from({length:delve?(low?2:5):low?1:3},()=>new THREE.PointLight(palette.accent||0xff813c,28,9,1.68));
   world.add(...braziers);
-  const room=delve?prison(world,g,palette,lights,paint):null;
+  const room=g.coast?coastScene(world,g,lights,sun,paint):delve?prison(world,g,palette,lights,paint):null;
   const ripples=delve?null:paintLand(world,g,palette,paint);
   const buildings=room?.buildings||ramparts(world,g,palette,lights);
   const flicker=flames(world,lights,palette);
@@ -218,17 +227,19 @@ export function createScene(canvas,g,paint={}) {
     render(state,dt) {
       if(ended || !view.rect)return;
       const calm=reduced.matches;
-      view.update(state.hero,dt,calm);
+      const duel=state.room==='cells' && state.units.find(u=>u.jailer && u.hp && !u.hidden &&
+        Math.hypot(state.hero.x-u.x,state.hero.z-u.z)<16);
+      view.update(state.hero,dt,calm,duel);
       sun.target.position.copy(view.at);
       sun.position.set(view.at.x-27,36,view.at.z-31);
       if(!calm)weather+=Math.min(.1,dt);
       const seconds=weather;
       if(ripples)ripples(seconds);
       rim.position.set(state.hero.x+1.1,3.25,state.hero.z+1.89);
-      rim.intensity=state.hero.hp>0?(delve?23:16):0;
+      rim.intensity=state.hero.hp>0?(g.coast?12:delve?23:16):0;
       if(allyLight) {
         allyLight.position.set(state.companion.x-.51,2.96,state.companion.z+1.077);
-        allyLight.intensity=state.companion.hp>0 ? 11:0;
+        allyLight.intensity=state.companion.hp>0 ? (g.coast?6:11):0;
       }
       kindle(view.at,seconds,dt,calm);
       cast.update(state,dt,calm,view.visible);

@@ -1,7 +1,8 @@
+import { KEY_GIFTS } from './sim-gear.js';
 import { stance } from './command-field.js';
 import { bannerName } from '../briarford.js';
 import { order, skills, POWERS } from './sim.js';
-import { banner, bar, bindBanner, companionTip, percent, spellBook, write } from './command-banner.js';
+import { banner, bar, bindBanner, companionTip, defendOrder, percent, spellBook, write } from './command-banner.js';
 import { emblem, equipment, portrait, sigil, spells } from './command-art.js';
 import { battleAudio, battlePreferences } from './command-audio.js';
 import { battleInput, label, slotLabel } from './command-input.js';
@@ -92,7 +93,6 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   const powers=[...root.querySelectorAll('.rc-power')].map((el,i)=>{
     const icon = el.querySelector('i');
     const spell=books[i];
-    if (spell?.empowered) el.classList.add('rc-empowered');
     icon.innerHTML = emblem(h.key,i);
     write(el.querySelector('kbd'),label(spell?'ability'+(i+1):'dodge'));
     const name=spell?.name || 'Dodge';
@@ -101,7 +101,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   });
   const vitals=['health','mana','xp'].map(key=>({bar:q('.rc-'+key+' i'),label:q('.rc-'+key+' b')}));
   const ui = {hero:q('.rc-name strong'),level:q('.rc-hero .rc-face b'),mode:q('.rc-name span')};
-  face.insertAdjacentHTML('afterbegin',portrait(h.key));
+  face.insertAdjacentHTML('afterbegin',portrait(h.key,g.mission.eyes));
   write(ui.hero,captain);
   write(q('.rc-shop kbd'),label('build'));
   const follow='Follow '+captain+(touch?'':' · '+label('camera_center'));
@@ -109,7 +109,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     rain:['Press '+label('ability1'),'Aim '+books[0].name+' at a group of foes, then left-click.',powers[0].el],
     move:['Right-click','Move Fen toward the front. He shoots nearby foes.'],
     shop:['Press '+label('build'),'Shop for a '+starter.name+' · '+starter.cost+' gold for +'+starter.damage+' attack.',q('.rc-shop')],
-    lane:['Right-click the minimap','Move to the gold diamond to meet the next wave.',q('.rc-atlas')],
+    lane:['Right-click the flag above','Send Fen to meet the wave. Left-click to look.',q('.rc-goal')],
     locate:['Click the flag above','Find the jailer, then right-click to attack.',q('.rc-goal')],
     key:['Right-click the key','Picking it up heals you and '+g.companion?.name+'.'],
   };
@@ -169,6 +169,12 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
   const input=battleInput({ canvas,map,g,scene,send,books,tell,audio,signal,
     readPanel:()=>panel,menu,shop,use,mute,announce:()=>{ if (!waiting) menu(); } });
 
+  if(g.mission.room==='gate') on(q('.rc-goal'),'pointerdown',event=>{
+    if (!event.isPrimary || event.button!==2) return;
+    event.preventDefault();
+    if (input.defend(defendOrder(g))) coach?.used('lane');
+  });
+
   function dismiss() {
     modal.close();
     panel=previous=confirm='';
@@ -205,22 +211,22 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     confirm=action;
     const stats=tally(h.kills,'kill')+' · '+tally(h.assists,'assist')+' · '+tally(h.deaths,'death');
     if (action) {
-      const restart=delve?'Restart room?':'Restart mission?', exit=delve?'Leave the room?':'Leave the battle?';
+      const restart=g.coast?'Restart this night?':delve?'Restart room?':'Restart mission?', exit=g.coast?'Return to camp?':delve?'Leave the room?':'Leave the battle?';
       modal.innerHTML=`<small>Battle paused</small><h2 id="rc-shop-title">${action==='retry'?restart:exit}</h2>
-        <p>${delve?'This room will reset. You keep everything you brought in.':'This attempt will end. Your completed missions stay saved.'}</p>
+        <p>${g.coast?'This night will reset. Buildings from previous nights are safe.':delve?'This room will reset. You keep everything you brought in.':'This attempt will end. Your completed missions stay saved.'}</p>
         <div class="rc-options"><button type="button" data-close>Go back</button>
-        <button type="button" class="rc-gold" data-option="confirm">${action==='retry'?'Restart':delve?'Leave room':'Leave battle'}</button></div>`;
+        <button type="button" class="rc-gold" data-option="confirm">${action==='retry'?'Restart':g.coast?'Return to camp':delve?'Leave room':'Leave battle'}</button></div>`;
     } else {
       modal.classList.add('rc-information');
       modal.innerHTML=`<div class="rc-notes">
-        <small>Battle paused · Mission ${g.mission.id} of 6</small><h2 id="rc-shop-title"></h2>
+        <small>Battle paused · ${g.coast?'Night '+g.mission.night:'Mission '+g.mission.id+' of 6'}</small><h2 id="rc-shop-title"></h2>
         <p class="rc-status"></p><p class="rc-tally">${stats} · ${h.earned} gold earned</p>
         <div class="rc-help">
           ${delve?'<p class="rc-tip"></p><p class="rc-ally-help"></p><p class="rc-rescue"></p>':''}
           ${blessings.length?'<details><summary>Spell upgrades · '+blessings.length+'</summary></details>':''}
           <p>${touch?'Tap':'Right-click'} to move or focus a foe. You attack nearby enemies automatically.</p>
           <p>Pick a spell, then aim on the field. ${touch?'Hold a spell or portrait for details.':'Right-click or press Esc to cancel.'}</p>
-          ${delve?'<p>Hide in low mist to break sight. Walk over loot to collect it. Gold and gear carry between rooms.</p>':
+          ${g.coast?'<p>Keep enemies outside the fire ring. Stand at the frog for two seconds. It repairs camp and summons Brineborn.</p>':delve?'<p>Hide in low mist to break sight. Walk over loot to collect it. Gold and gear carry between rooms.</p>':
             '<p>Hide in brush to break sight. Attacking reveals you. <span class="rc-passive"></span></p>'+
             '<p>Defenders return automatically up to your cap of '+g.cap+'. Spend gold at the shop between fights.</p>'}
           <p>Drag to look around. Give an order or select your portrait to follow again. ${touch?'Pinch':'Scroll'} to zoom.</p>
@@ -232,14 +238,14 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
           <button type="button" data-option="shop">Field shop</button>
           <button type="button" data-option="mute">${audio.muted?'Turn sound on':'Mute sound'}</button>
           <button type="button" data-option="retry">Restart</button>
-          <button type="button" data-option="exit">${delve?'Leave room':'Leave battle'}</button></div>`;
+          <button type="button" data-option="exit">${g.coast?'Return to camp':delve?'Leave room':'Leave battle'}</button></div>`;
       write(q('#rc-shop-title'),g.mission.title);
       write(q('.rc-status'),g.mission.objective);
       if (delve) {
         const a=g.companion;
         write(q('.rc-tip'),g.mission.tip || g.hint);
         write(q('.rc-ally-help'),a.name+' uses '+a.ability+' automatically. It '+a.detail[0].toLowerCase()+a.detail.slice(1));
-        write(q('.rc-rescue'),g.rescues ? 'Your companion can revive you once in this room.' : 'Last life. If you fall, retry this room.');
+        write(q('.rc-rescue'),g.rescues ? 'Your companion can revive you once per attempt.' : 'Last life. If you fall, try again.');
         for (const power of blessings) {
           const p=document.createElement('p');
           write(p,power.name+' · '+power.detail);
@@ -288,6 +294,8 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       const spell=books[i];
       title=spell?.name || 'Dodge';
       copy=spell?.detail || 'Roll toward a point to evade a hit.';
+      const gift=KEY_GIFTS[g.gift];
+      if (gift?.slot===i) copy+='\n'+gift.name+' · '+gift.detail;
       note=spell ? `${spell.aim==='self'?'Instant':'Aim on field'} · ${spell.mana} mana · ${spell.cooldown}s cooldown` : 'Aim on field · 6s cooldown';
       if (spell && h.level<spell.level) note='Level '+spell.level+' · '+note;
     } else if (button.dataset.slot!=null) {
@@ -352,12 +360,26 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     return true;
   }
   function pop(ev,type,text) {
-    if (ev.concealed || points.length>=18 || (reduced && type==='damage')) return;
+    if (ev.concealed || (reduced && type==='damage')) return;
+    // A single Thorn Rain can land, break a guard and catch the same
+    // target in the burst. Give that enemy one readable damage number.
+    if (ev.type==='hit') {
+      const same=points.find(p=>p.t===ev.t && p.target===ev.target);
+      if (same) {
+        same.amount+=ev.amount;
+        same.critical ||= ev.critical;
+        same.el.textContent=same.amount+(same.critical?'!':'');
+        if (same.critical) same.el.className='rc-pop rc-critical';
+        return;
+      }
+    }
+    if (points.length>=18) return;
     const u = g.units.find(unit => unit.id===ev.target);
     if (u?.hidden && u.side===1) return;
     const el=document.createElement('span');
     const point={el,u,x:ev.x,z:ev.z,height:type==='gold'?3.3:2,end:performance.now()+980};
     if (!place(point)) return;
+    if (ev.type==='hit') Object.assign(point,{t:ev.t,target:ev.target,amount:ev.amount,critical:ev.critical});
     el.className='rc-pop rc-'+type;
     el.textContent=text;
     if (type==='gold') el.insertAdjacentHTML('beforeend',sigil('coin'));
@@ -383,7 +405,8 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
         pop(ev,'gold',ev.text);
       } else if (ev.type==='hit' && ev.source===h.id && ev.amount) {
         pop(ev,ev.critical?'critical':'damage',Math.round(ev.amount)+(ev.critical?'!':''));
-      } else if (ev.type==='down') {
+      } else if (ev.type==='nova' && ev.amount) pop(ev,'gold','+'+Math.ceil(ev.amount));
+      else if (ev.type==='down') {
         killer=ev.text;
         input.cancel();
       } else if (ev.type==='respawn') {
@@ -394,6 +417,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
         tell('Level '+h.level+(spell?' · '+(touch ? '' : label('ability'+h.level)+'  ')+spell.name:''),3);
       } else if (ev.type==='pickup') {
         if (ev.kind==='gold') pop(ev,'gold','+'+ev.amount);
+        else if (ev.gift) tell(ev.text,4,4);
         else tell(ev.text);
       } else if (ev.type==='ally') tell(ev.text,1,1.4);
       else if (['streak','breach','boss','capture','saved','notice','use'].includes(ev.type)) tell(ev.text);
@@ -458,6 +482,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
       const cd=spell ? h.cd[i] : h.dodgeCd;
       const busy=cd>0;
       const active=input.arm && (i===4 ? input.arm.type==='dodge' : input.arm.slot===i);
+      el.classList.toggle('rc-empowered',!!spell?.empowered || KEY_GIFTS[g.gift]?.slot===i);
       el.classList.toggle('rc-locked',!!locked || dead);
       el.classList.toggle('rc-dry',!!spell && !locked && h.mana<spell.mana);
       el.classList.toggle('rc-armed',!!active);
@@ -497,8 +522,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     lesson=next;
     cue.hidden=!next;
     if (!next) return;
-    const [action,copy,button]=next==='lane' && !map.offsetWidth ?
-      ['Click the flag above','Find the next wave, then right-click to move.',q('.rc-goal')] : cues[next];
+    const [action,copy,button]=cues[next];
     write(cue.firstElementChild,action);
     write(cue.lastElementChild,copy);
     lit=button;
@@ -512,7 +536,7 @@ export function mountBattle(root,g,scene,{onExit,onRetry,onPause}={}) {
     deck();
     if (beats.length) dialogue();
     if (coach) teach();
-    bannerUpdate(input.tracking);
+    bannerUpdate(input.tracking,tips && !seenTips.has('lane'));
     mapDelay-=dt;
     if (mapDelay<=0) {
       if (map.offsetWidth) drawMap(map,g,scene);

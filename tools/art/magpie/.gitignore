@@ -1,0 +1,8 @@
+__pycache__/
+*.blend*
+*.wav
+proof/
+frames/
+hunt/
+sail/
+break/

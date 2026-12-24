@@ -17,6 +17,7 @@ body{margin:0;overflow:hidden}
 <script type="module">
 import {createBattle,advance} from './src/crown/sim.js';
 import {mountBattle} from './src/crown/command.js';
+import {voices} from './src/crown/voices.js';
 const delve=location.pathname.endsWith('qa-delve');
 const g = window.game = delve ? createBattle({
   id:3,kind:'delve',room:'crypt',pattern:1,title:'The Sunken Crypt',
@@ -25,7 +26,7 @@ const g = window.game = delve ? createBattle({
   companion:'vesper',powers:['gale','pierce'],carry:{level:4,xp:0,gold:200,items:['boots']},
 }) : createBattle({
   id:1,title:'QA',kind:'hold',room:'gate',duration:270,objective:'Defend the Keep.',
-  beats:[{at:.05,speaker:'Fen',line:'The first wagon is ready.'}],
+  beats:[{...voices('gate').find(b=>b.speaker==='Fen'),at:.05}],
 });
 const scene = {
   center(x,z){window.look=[x,z]}, pan(){}, mark(){}, zoom(delta){window.zoomed=delta},
@@ -107,7 +108,7 @@ try {
     assert.ok(!(await frame()).paused);
     assert.ok(await p.isVisible('.rc-pop.rc-gold'),'show gold at the kill');
     assert.ok((await frame(.3)).time>0);
-    assert.match(await p.innerText('.rc-speech'),/Fen.*first wagon/i);
+    assert.match(await p.innerText('.rc-speech'),/Fen.*grate/i);
     await activate('.rc-pause');
     await activate('[data-option="lines"]');
     await activate('[data-close]');
@@ -267,6 +268,25 @@ try {
     if (!touch) {
       await p.goto(server.url+'/qa-controls');
       await p.waitForSelector('.rc-intro');
+      await activate('.rc-intro button');
+      await frame(26);
+      const objective=await p.evaluate(()=>({x:game.focus.x,z:game.focus.z}));
+      assert.match(await p.innerText('.rc-hud'),/Right-click (here|the flag)/);
+      await activate('.rc-goal');
+      assert.equal((await frame()).last,undefined,'inspecting a lane sends no order');
+      assert.ok(await p.isVisible('.rc-return'));
+      await p.click('.rc-goal',{button:'right'});
+      const sent=await frame();
+      assert.deepEqual(sent.last,{type:'move',...objective});
+      assert.ok(await p.isHidden('.rc-return'),'defending restores hero follow');
+      assert.match(await p.innerText('.rc-hint'),/Moving/);
+      await frame(5);
+      assert.match(await p.innerText('.rc-hint'),/Wagon 2/);
+      await frame(20);
+      assert.match(await p.innerText('.rc-hint'),/Reinforce center · Wagon 2 in 9s/);
+      assert.doesNotMatch(await p.innerText('.rc-hud'),/Right-click the flag/,'one successful defense teaches the flag');
+      await p.reload();
+      await p.waitForSelector('.rc-intro');
       for (const width of [1024,1140,1280]) {
         await p.setViewportSize({width,height:720});
         await p.locator('.rc-hud').evaluate((el,on)=>el.classList.toggle('rc-large',on),width>=1140);
@@ -293,6 +313,8 @@ try {
       await press('Enter');
       await frame(5);
       assert.ok(await p.isHidden('.rc-lesson'),'opt-out survives reload');
+      await frame(21);
+      assert.match(await p.innerText('.rc-hint'),/Reinforce/,'the banner also honors the lesson preference');
       await press('Escape');
       assert.equal(await p.getAttribute('[data-option="tips"]','aria-checked'),'false');
     }

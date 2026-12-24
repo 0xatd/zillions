@@ -79,6 +79,7 @@ export function bindSiegeTitle(ui, roster, portraits) {
     const shelf = library(() => window.localStorage);
     const run = shelf.load(shelf.active());
     const [action, label] = campaignLabel(run);
+    q('#a-story').href = run ? 'crown.html#missions' : 'crown.html';
     q('#a-synopsis').textContent = campaignSynopsis(run);
     q('#a-story b').textContent = action;
     q('#a-story small').textContent = label;

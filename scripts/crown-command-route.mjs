@@ -15,7 +15,8 @@ if (shots) await mkdir(shots,{recursive:true});
 async function finishSiege() {
   const {newRun,missionSetup,record,proceed,library}=await import('/src/crown/journey.js');
   const {createBattle,advance,order,getPrice}=await import('/src/crown/sim.js');
-  const run=newRun(2), game=createBattle(...missionSetup(run)), hero=game.hero;
+  const shelf=library(()=>window.localStorage);
+  const run=shelf.load(1) || newRun(2), game=createBattle(...missionSetup(run)), hero=game.hero;
   const buy=['thorn','boots','talon','brooch','blood','amber','comet','oak','oath'];
   const distance=u=>Math.hypot(u.x-hero.x,u.z-hero.z);
   while (!game.outcome && game.time<300) {
@@ -30,7 +31,6 @@ async function finishSiege() {
     advance(game,1.5);
   }
   if (game.outcome!=='won') throw Error('Siege was lost before the dungeon. '+game.reason);
-  const shelf=library(()=>window.localStorage);
   const next=proceed(record(run,game));
   shelf.save(1,next);
   return game.stats.saved;
@@ -61,6 +61,7 @@ try {
     };
     await p.goto(server.url+'/crown.html');
     await click('[data-do="start"]');
+    assert.equal(await p.locator('.story-film').count(),0,'starting a fight never opens a scene');
     await p.waitForSelector('.rc-intro');
     await shot('river-gate');
     if (touch) await click('[data-ability="0"]'); else await p.keyboard.press('q');
@@ -81,6 +82,7 @@ try {
     assert.equal(await p.evaluate(finishSiege),63);
     await p.reload();
     await click('[data-do="start"]');
+    assert.equal(await p.locator('.story-film').count(),0,'starting a fight never opens a scene');
     await p.waitForSelector('.rc-ally');
     const pack=()=>p.locator('.rc-pack [data-slot]').evaluateAll(els=>els.map(el=>el.getAttribute('aria-label')));
     const equipped=['Inspect Red briar','Use Star of the Ford','Use The Unbroken Oath'];

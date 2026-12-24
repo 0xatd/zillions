@@ -45,7 +45,7 @@ footer{border-top:1px solid var(--line);margin-top:auto;height:58px}
 #next,#previous{min-width:120px;padding:8px 0}
 #next{color:var(--gold);text-align:right}
 #previous:first-letter,#next:last-letter{font-family:var(--title)}
-.cover{display:flex;align-items:center;width:100%;margin:0;padding:6%;min-height:calc(100dvh - 122px);background:linear-gradient(90deg,#050b28f2, #030b2d88 37%,transparent 63%),url(assets/crown/cover.webp) 60% 50%/cover}
+.cover{display:flex;align-items:center;width:100%;margin:0;padding:6%;min-height:calc(100dvh - 122px);background:linear-gradient(90deg,#050b28f2, #030b2d88 37%,transparent 63%),url(assets/crown/watchman.webp) 60% 50%/cover}
 .cover h1{color:#ffebaa;text-shadow:0 2px #af6120,0 4px #663219,0 6px 12px #030822;font-size:clamp(58px,7vw,136px);line-height:.94;margin:26px 0}
 .cover p{max-width:25em;font-size:clamp(18px,1.44vw,24px)}
 .cover .edition{font-size:15px;margin-top:35px;max-width:100%}
@@ -76,7 +76,7 @@ dialog form button{float:right;font-size:30px}
   .film,.notes,#chapters{grid-template-columns:1fr}
   .heading b,#progress{display:none}
   .brand{font-size:0;gap:0}
-  .cover{min-height:calc(100svh - 114px);padding-top:32vh;background-position:86% center;background-image:linear-gradient(0deg,#061215eb 18%, #061317bb 46%,transparent 80%),url(assets/crown/cover.webp)}
+  .cover{min-height:calc(100svh - 114px);padding-top:32vh;background-position:86% center;background-image:linear-gradient(0deg,#061215eb 18%, #061317bb 46%,transparent 80%),url(assets/crown/watchman.webp)}
   .page:not(.cover){max-width:480px}
   header{display:grid;gap:4px}
   header span+span{text-align:left}

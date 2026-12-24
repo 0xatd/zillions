@@ -46,11 +46,22 @@ match. The browser owns the solo simulation and checkpoints.
 
 - `src/crown/chronicle.js` supplies both the story and `storyboard.html`.
   The illustrated book runs without a renderer, a save or a network client.
+- `film-script.js` selects dialogue and shots for the recorded route and
+  companion. `film.js` owns playback, captions and skip. `film-render.js`
+  loads on demand and owns one Three.js renderer per viewing. `film-audio.js`
+  shares the battle mute preference and the three knocks. No battle time
+  passes during these scenes. A win commits before its closing film.
 - `journey.js` validates three local slots under `zillions:fen:1`. A revision
   check protects later progress in a second tab. Room wins and choices save
   immediately. Reloading during combat restarts the room. River Gate saves
   the six item slots alone. Later checkpoints also save XP, level and gold.
-  Older gate saves with no pack remain playable.
+  Each cleared room after the gate also records its entry pack. Mission
+  replays rebuild the route and upgrades up to entry. Older records borrow
+  the current pack. The gate always starts empty.
+- The title links a returning slot to `crown.html#missions`. `chapters.js`
+  hides future rooms until the player resolves the preceding story and gift.
+  `campaign.js` keeps the replay in memory and bypasses checkpoint writes
+  on difficulty changes, retries and battle outcomes.
 - `river.js` defines River Gate's grid, banks and decks for navigation,
   rendering and the minimap. `command-field.js` and `scene-target.js`
   share camera recovery and visible unit targeting with The Underkeep.

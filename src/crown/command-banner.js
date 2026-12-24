@@ -1,3 +1,4 @@
+import { cleanWater } from './settlement.js';
 import { portrait, sigil } from './command-art.js';
 import { label } from './command-input.js';
 
@@ -66,10 +67,21 @@ function roomStatus(g,q) {
   const c = g.companion;
   q('.rc-ally-face').innerHTML=portrait(c.key);
   write(q('.rc-ally-info strong'),c.name);
-  write(q('.rc-time span'),'Mission '+g.mission.id+'/6');
-  status.title='You can be rescued once in each room.';
+  write(q('.rc-time span'),g.coast?'Night '+g.mission.night:'Mission '+g.mission.id+'/6');
+  if(g.coast)status.parentElement.insertAdjacentHTML('beforeend',
+    '<div class="rc-shore rc-panel"><span></span><span></span><span></span></div>');
+  const meters=q('.rc-shore')?.children;
+  status.title='Your companion can rescue you once per attempt.';
   button.setAttribute('aria-label','Locate '+c.name);
   return tracking => {
+    if(g.coast) {
+      const c=g.coast;
+      write(meters[0],'Camp '+Math.ceil(c.hp)+'%');
+      write(meters[1],cleanWater(g)?'Water ✓':'Water '+Math.ceil(c.water)+'s');
+      write(meters[2],g.wave===g.waves?'Last wave':(c.storm?'Wave ':'Dusk ')+clock(g.nextWave-g.time));
+      meters[0].classList.toggle('critical',c.hp<45);
+      meters[1].classList.toggle('critical',c.water<16);
+    }
     const ally=g.companion;
     const down=ally.hp<=0;
     button.classList.toggle('rc-out',down);
@@ -85,24 +97,57 @@ function roomStatus(g,q) {
 const sides = ['West','Center','East'];
 export const breached = g => g.mission.room === 'gate' && g.focus?.label === 'Stop the breach';
 
+// A breach takes priority over the wave announcement. Never issue an
+// attack on a hidden or stale contact just because its marker survived.
+function breacher(g) {
+  return g.units.find(u=>u.side===1 && u.hp>0 && !u.hidden && u.x===g.focus.x && u.z===g.focus.z);
+}
+
 export function riverLane(g) {
   if (g.mission.room !== 'gate') return;
   if (!breached(g)) return sides[g.lane]+' lane';
-  // The most urgent enemy can be from a different lane than the incoming wave.
-  const threat=g.units.find(u=>u.side===1 && u.hp && !u.hidden && u.x===g.focus.x && u.z===g.focus.z);
+  const threat=breacher(g);
   return threat && sides[threat.lane] ? sides[threat.lane]+' breach' : g.focus.label;
+}
+
+export function defendOrder(g) {
+  if (g.mission.room!=='gate' || !g.focus || g.outcome || g.hero.hp<=0) return;
+  const {x,z}=g.focus;
+  if (!breached(g)) return {type:'move',x,z};
+  const foe=breacher(g);
+  if (foe) return {type:'attack',target:foe.id,x,z};
+}
+
+export function riverHint(g,desktop,teachLane=true) {
+  const h=g.hero;
+  if (g.saved===9) return 'All nine wagons are safe.';
+  if (breached(g)) {
+    const foe=breacher(g);
+    if (!desktop || !foe || h.hp<=0) return g.hint;
+    return h.target===foe.id ? 'Intercepting the breach' : 'Right-click here to attack the intruder';
+  }
+  const eta=Math.ceil((g.saved+1)*g.evacPeriod-g.time);
+  if (desktop && h.hp>0 && Math.abs(h.x-g.focus.x)>10) {
+    const lane=sides[g.lane].toLowerCase();
+    if (h.goal?.x===g.focus.x && h.goal.z===g.focus.z) return 'Moving to the '+lane+' gate';
+    return teachLane ? 'Right-click here to send Fen to this lane' :
+      'Reinforce '+lane+' · Wagon '+(g.saved+1)+' in '+eta+'s';
+  }
+  return 'Wagon '+(g.saved+1)+(g.wagon?' crossing':' of 9')+' · '+eta+'s to safety';
 }
 
 export function bindBanner(g,q,delve) {
   const goal=q('.rc-goal strong'), progress=q('.rc-goal b'), hint=q('.rc-hint');
   const status=delve ? roomStatus(g,q) : fieldStatus(g,q);
   const river=g.mission.room==='gate', wide=matchMedia('(min-width:851px)');
-  return tracking => {
+  const desktop=matchMedia('(pointer:fine)');
+  if(river && desktop.matches) q('.rc-goal').title='Click to look · Right-click to send Fen';
+  return (tracking,teachLane) => {
     write(goal,riverLane(g) || g.focus?.label || g.mission.title);
     goal.classList.toggle('rc-breach',breached(g));
     write(progress,river && wide.matches
       ? g.count+'/'+g.total+' people safe' : g.progress);
-    write(hint,river && !breached(g) ? 'Move between lanes until the last wagon leaves.' : g.hint);
+    write(hint,river ? riverHint(g,desktop.matches,teachLane) : g.hint);
     status(tracking);
   };
 }

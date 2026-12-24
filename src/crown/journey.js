@@ -1,5 +1,6 @@
 import { script, paths, companions } from './chronicle.js';
-import { savedItems, POWERS } from './sim-gear.js';
+import { savedItems, KEY_GIFTS, POWERS } from './sim-gear.js';
+import { islandMission, readCamp } from './settlement.js';
 import { voices } from './voices.js';
 
 export const difficulties={Story:.8,Standard:1,Veteran:1.17};
@@ -19,6 +20,7 @@ export function newRun(seed,prior) {
   };
 }
 export function stage(j) {
+  if (j.camp) return 'camp';
   if (j.after) return 'result';
   const done=j.records.length;
   if (done===paths.length) return 'end';
@@ -44,6 +46,9 @@ export function offers(j) {
 }
 export function proceed(j,key) {
   switch(stage(j)) {
+    case 'end':
+      if (key==='land') return {...j,camp:{nights:0,houses:[]}};
+      break;
     case 'result':return {...j,after:false};
     case 'power':
       if (offers(j).some(p=>p.key===key)) return {...j,powers:[...j.powers,key]};
@@ -54,7 +59,12 @@ export function proceed(j,key) {
   }
   return j;
 }
-export function missionSetup(j) {
+export function missionSetup(j,job) {
+  if(j.camp) {
+    const m=islandMission(j,job);
+    return m?[m,{seed:(j.seed+83*m.night)>>>0,difficulty:difficulties[j.level],
+      hero:'sniper',companion:j.companion,powers:j.powers,carry:j.carry,gift:j.gift}]:null;
+  }
   if (!['cover','brief'].includes(stage(j))) return null;
   const id=j.records.length+1, first=id===1;
   const key=activeRoom(j), info=script[key];
@@ -65,19 +75,50 @@ export function missionSetup(j) {
     objective:info.goal,flavor:info.shots[0],tip:info.tip,beats:voices(key,companions[j.companion]),
   },{
     seed:first?63374:(j.seed+83*id)>>>0,difficulty:difficulties[j.level],hero:'sniper',
-    companion:j.companion,powers:j.powers,carry:j.carry,
+    companion:j.companion,powers:j.powers,carry:j.carry,gift:j.gift,
   }];
 }
 function report(g) {
   return {kills:g.stats.kills,deaths:g.stats.deaths,gold:g.stats.gold,time:Math.ceil(g.time)};
 }
+function pack(c,index) {
+  if(!Array.isArray(c?.items)) return null;
+  const carry={items:savedItems(c.items)};
+  if(index>=2) Object.assign(carry,{gold:score(c.gold),xp:score(c.xp),level:score(c.level,8)||1});
+  return carry;
+}
+// Rebuild a single room at its entrance. Old records predate entry packs,
+// so only those rooms borrow the current loadout. Never copy camp or a
+// pending decision into the replay.
+export function replayMission(j,index) {
+  if(!Number.isInteger(index) || index<0 || index>=j.records.length) return null;
+  const entry=j.records[index].entry;
+  const replay={...newRun(j.seed),companion:j.companion,level:j.level,
+    route:j.route.slice(0,index+1),records:j.records.slice(0,index),
+    powers:j.powers.slice(0,Math.max(0,index-1)),
+    carry:index?pack(entry ?? j.carry,index):null};
+  if(index>=2 && j.gift) replay.gift=j.gift;
+  return replay;
+}
 export function record(j,g) {
-  if(g.outcome!=='won' || !missionSetup(j) || g.mission.room!==activeRoom(j)) return j;
+  if(g.outcome!=='won') return j;
+  if(j.camp) {
+    const plan=islandMission(j,g.mission.job);
+    if(!plan || g.room!=='coast' || plan.night!==g.mission.night || !g.coast?.built) return j;
+    const {level,items,xp,gold}=g.hero;
+    const houses=plan.houses;
+    if(houses.length<3) houses.push(plan.job);
+    return {...j,carry:{level,xp,gold,items:savedItems(items)},camp:{nights:Math.min(plan.night,999999),houses}};
+  }
+  if(!missionSetup(j) || g.mission.room!==activeRoom(j)) return j;
   const {level,items,xp,gold}=g.hero;
-  const next={...j,after:true,records:[...j.records,report(g)]};
+  const cleared=report(g);
+  if(j.records.length) cleared.entry=pack(j.carry,j.records.length) || {items:[]};
+  const next={...j,after:true,records:[...j.records,cleared]};
   // The escape has its own level and purse. Fen keeps his pack at the gate.
   next.carry={items:savedItems(items)};
   if(j.records.length) Object.assign(next.carry,{level,xp,gold});
+  if (g.room==='cells' && g.gift) next.gift=g.gift;
   if(next.records.length===paths.length) next.escapes++;
   else if(paths[next.records.length].length===1) next.route=[...j.route,paths[next.records.length][0]];
   return next;
@@ -98,9 +139,13 @@ export function readJourney(value) {
   if (n<paths.length && paths[n].length===1 && value.route.length===n) return null;
   if (!value.route.every((key,i)=>paths[i]?.includes(key))) return null;
   j.route=[...value.route];
-  for (const r of value.records) {
+  if(n>=2 && typeof value.gift==='string' && Object.hasOwn(KEY_GIFTS,value.gift)) j.gift=value.gift;
+  for (const [index,r] of value.records.entries()) {
     if (!r || typeof r!=='object') return null;
-    j.records.push({kills:score(r.kills),deaths:score(r.deaths),time:score(r.time),gold:score(r.gold)});
+    const result={kills:score(r.kills),deaths:score(r.deaths),time:score(r.time),gold:score(r.gold)};
+    const entry=index && pack(r.entry,index);
+    if(entry) result.entry=entry;
+    j.records.push(result);
   }
   j.after=n>0 && value.after===true;
   const count=Math.min(4,Math.max(0,n-1));
@@ -112,9 +157,12 @@ export function readJourney(value) {
   // Older gate checkpoints and a fresh New escape have no saved pack.
   const c=value.carry;
   if(n>=2 || (n===1 && c!=null)) {
-    if(!Array.isArray(c?.items)) return null;
-    j.carry={items:savedItems(c.items)};
-    if(n>=2) Object.assign(j.carry,{gold:score(c.gold),xp:score(c.xp),level:score(c.level,8)||1});
+    j.carry=pack(c,n);
+    if(!j.carry) return null;
+  }
+  if(n===paths.length && !j.after) {
+    const camp=readCamp(value.camp);
+    if(camp)j.camp=camp;
   }
   return j;
 }

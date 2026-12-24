@@ -6,13 +6,20 @@ Start with the shape. An exaggerated jaw and cheek plane, a heavy brow, a swept 
 
 Use Warcraft III Reforged, World of Warcraft and Dota 2 as references for stylization and battlefield clarity. Invent the designs here. Avoid lifelike portraiture, historical realism, oil-painted illustrations, grain over everything, generic toys and interchangeable human proportions. A new setting can change the weather, palette and motifs while keeping the same way of drawing and modeling.
 
+The campaign menu uses the opening illustration and [River Gate lettering](../assets/crown/river-gate.svg).
+Use Fen’s green sash to mark the current order. Keep the mission list on the
+shadowed side of the frame. Menu text uses the Latin 400 and 600 cuts of
+[Source Sans 3](../assets/fonts/source-sans-3/OFL.txt) from Fontsource 5.3.2.
+
 [The Underkeep](../assets/crown/underkeep.webp) carries Highmere underground.
 Match the lobby key, chains, pointed sunburst and purple stone in the
 playable vault. Gold marks the next key, mint marks the shrines and violet
 links the Warden to his Keepers. Check these at normal camera distance
 with a party fighting on top of the objective.
 
-[Highmere](../assets/crown/cover.webp) and [the company](../assets/crown/faces.webp) set the target. Fen has a pointed leaf hood, glowing eyes, a split tail of green cloth, a broad golden sunburst shoulder with an emerald and a fan of gold fletching. Keep his weight high and his stance planted. Pell's forked white beard and ruby armor, Nix's swept crest and raised violet collar, and Vesper's pale crest, antennae and broad wings identify them before a name appears. The city's great bell hangs between upturned teal roofs. Carry those large shapes into scenery, icon frames and the story panels.
+[Highmere](../assets/crown/cover.webp) and [the company](../assets/crown/faces.webp) set the target. Fen has a pointed leaf hood, brown eyes through the wreck, a split tail of green cloth, a broad golden sunburst shoulder with an emerald and a fan of gold fletching. The original glowing eyes on the cover are his late Orosythos look. In earlier scenes use [the watchman](../assets/crown/watchman.webp). Follow [the four eye stages](../assets/crown/reels/mark.webp) in the model, film and portraits. At the first dawn only the iris rim turns green. At the second the iris is jade with a pupil. At the third the whole eye shines. Keep his weight high and his stance planted. Pell's forked white beard and ruby armor, Nix's swept crest and raised violet collar, and Vesper's pale crest, antennae and broad wings identify them before a name appears. The city's great bell hangs between upturned teal roofs. Carry those large shapes into scenery, icon frames and the story panels.
+
+The film uses [the storm](../assets/crown/reels/sea.webp), [the prison](../assets/crown/reels/prison.webp) and [the settlement](../assets/crown/reels/hearth.webp) as close-up references. Check Fen’s face, hood, fingers, shoulder and eyeline at full screen. Use a pose drawn for the moment. Keep the wide battlefield camera for combat. The chapter book, camp and HUD share these illustrations.
 
 ### Before making a set
 

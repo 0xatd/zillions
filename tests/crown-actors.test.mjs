@@ -134,3 +134,36 @@ test('the Gaoler swings his key, hoists the bell and keeps both pauldrons on his
   pose({cast:.51});
   assert.ok(point(bell).y>idleBell.y+.4);
 });
+
+test('the Drowned have separate silhouettes and attack joints with reduced motion',()=>{
+  for(const [kind,part,count] of [['mage','tendril',8],['brute','pincer',2],['scout','sail',2]]) {
+    const {node,pose}=troop(kind);
+    const joints=node.getObjectsByProperty('name',part);
+    assert.equal(joints.length,count);
+    if(kind==='brute')assert.equal(node.getObjectsByProperty('name','hind-foot').length,4);
+    for(const reduced of [true,false]) {
+      pose({charge:.45,reduced});
+      const raised=joints[0].quaternion.clone();
+      pose({charge:1,reduced});
+      assert.ok(raised.angleTo(joints[0].quaternion)>.04,kind);
+    }
+  }
+});
+
+test('the two keys belong to a grounded Turnkey and a floating, articulated alarm bell',()=>{
+  const g=createBattle({id:2,kind:'delve',room:'cells'});
+  const cast=company(new Scene());
+  cast.update(g,.016,false,()=>true);
+  const get=key=>cast.living.get(g.units.find(u=>u.jailer===key).id);
+  assert.equal(get('chain').node.getObjectByName('jailer-chain').parent.name,'hand_l');
+  const {node,pose}=get('toll');
+  const chimes=node.getObjectsByProperty('name','chime');
+  assert.equal(chimes.length,2);
+  const y=()=>chimes[0].getWorldPosition(new Vector3()).y;
+  pose({});
+  const rest=y();
+  pose({cast:.58});
+  assert.ok(y()>rest+.5);
+  pose({recovery:1});
+  assert.ok(y()<rest);
+});

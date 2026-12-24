@@ -15,12 +15,11 @@ export function drownedColors(mission,kind) {
 // The Drowned wear the same dark iron in the water and in the prison.
 // A cold light under the jaw picks out the open cry, even in a crowd.
 export function drownedFace(m,p,kind) {
-  const scout=kind==='scout',brute=kind==='brute',mage=kind==='mage';
   const leader=kind==='champion';
   m.stack(p.skin,[[-.302,.138,.161,.078],[-.237,.163,.167,.084,0,p.light],
     [-.117,.172,.178,.073],[-.052,.231,.204,.052],
     [.103,.229,.211,.047,0,p.cloth],[.204,.17,.17]],8);
-  const gap=scout?-.234:brute?-.18:-.212;
+  const gap=-.212;
   m.facet(hollow,[[-.139,gap,.262],[-.121,-.098,.273],[0,-.081,.283],
     [.121,-.098,.273],[.14,gap,.261],[0,gap-.013,.28]],[0,-.132,.29]);
   for(let i=-2;i<=2;i++) {
@@ -41,34 +40,16 @@ export function drownedFace(m,p,kind) {
     m.tube(p.cloth,[[s*.143,.074,-.061,.139],[s*.234,-.082,-.141,.103,.132,p.hem],
       [s*.273,-.123,-.309,.081,.057,p.cloth],[s*.36,.024,-.492,.006,.009,p.skin]],5);
   }
-  if(mage) {
-    m.stack(p.cloth,[[-.253,.301,.24,-.118],[-.108,.307,.301,-.109],
-      [.128,.34,.363,-.014,0,p.trim],[.253,.269,.291,0,0,p.hem],
-      [.427,.151,.16,-.129],[.513,.027,.047,-.226]],8,
-      {flat:true,warp(pt,a,j){if(j<=1)pt[2]-=.112*Math.max(0,Math.cos(a));
-        if(j===2)pt[1]-=.244*Math.abs(Math.sin(a));}});
-    for(const s of sides)for(let i=0;i<2;i++) {
-      const x=.274+.083*i;
-      m.tube(p.steel,[[s*.213,.031,-.067,.094],[s*x,.276,-.149,.082,.056,p.trim],
-        [s*(x+.126),.689-.174*i,-.221,.007,.004,spray]],4);
-    }
-    return;
-  }
-  const crest=scout?.124:brute?.213:.314;
+  const crest=.314;
   m.stack(p.steel,[[.041,.312,.263,.013,0,p.iron],[.092,.353,.292,.014,0,p.trim],
     [.153,.316,.278,0,0,p.iron],[.238,.223,.207,-.029],[.304,.092,.084,-.069,0,p.edge]],8,
     {flat:true,warp(pt,a,j){if(j<3)pt[1]+=.094*Math.sin(2*a)**2;}});
   m.facet(p.steel,[[0,.038,.313],[-.071,.17,.298],[0,.203+crest,.194],[.081,.176,.294]],
     [0,.18,.363,p.edge]);
   for (const s of sides) {
-    if (scout) {
-      m.facet(p.iron,[[s*.223,.121,.167],[s*.194,.223,-.09],[s*.419,.272,-.27],
-        [s*.313,.091,-.146]],[s*.347,.181,-.038,p.trim]);
-      continue;
-    }
     m.tube(p.iron,[[s*.196,.061,-.028,.136],[s*.331,.153,-.093,.092,.121,p.steel],
-      [s*(brute?.463:.396),.309,-.074,.062,.083,p.trim],
-      [s*(brute?.544:.356),leader?.523:.461,-.103,.007,.011,p.edge]],5);
+      [s*.396,.309,-.074,.062,.083,p.trim],
+      [s*.356,leader?.523:.461,-.103,.007,.011,p.edge]],5);
     m.facet(p.steel,[[s*.178,-.248,.172],[s*.156,.035,.221],[s*.288,.139,.155],
       [s*.283,-.076,.093]],[s*.231,-.053,.226,p.iron]);
     if(leader) m.facet(p.steel,[[s*.051,.132,.304],[s*.141,.231,.237],

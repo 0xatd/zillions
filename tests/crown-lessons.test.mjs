@@ -4,7 +4,7 @@ import { newRun, missionSetup, proceed, record } from '../src/crown/journey.js';
 import { advance, createBattle, order, skills } from '../src/crown/sim.js';
 import { gear } from '../src/crown/command-shop.js';
 import { lessons } from '../src/crown/command-lessons.js';
-import { riverLane } from '../src/crown/command-banner.js';
+import { defendOrder, riverHint, riverLane } from '../src/crown/command-banner.js';
 
 const rain = skills('sniper')[0], ring = gear('thorn');
 const planning = (g, seen) => lessons(g,rain,ring,seen);
@@ -77,11 +77,60 @@ test('a new lane only needs a cue when Fen is away from the action',()=>{
   assert.equal(nearby.step(false),'');
 });
 
-test('Lockup guides the first jailer and dropped key only',()=>{
+test('the River Gate reports wagon progress and issues ordinary, replayable lane orders',()=>{
+  const g=gate();
+  assert.match(riverHint(g,true),/Wagon 1 of 9 · 30s/);
+  advance(g,21);
+  assert.equal(riverHint(g,true),'Wagon 1 crossing · 9s to safety');
+  advance(g,5);
+  const {x,z}=g.focus;
+  assert.match(riverHint(g,true),/Right-click/);
+  assert.match(riverHint(g,true,false),/Reinforce (east|west) · Wagon 1 in 4s/);
+  assert.doesNotMatch(riverHint(g,false),/Right-click/);
+  const cmd=defendOrder(g);
+  assert.deepEqual(cmd,{type:'move',x,z});
+  assert.ok(order(g,cmd));
+  assert.deepEqual(g.log.at(-1)[1],cmd);
+  assert.match(riverHint(g,true),/Moving to the (west|east) gate/);
+  advance(g,5);
+  assert.ok(Math.abs(g.hero.x-x)<2);
+  assert.match(riverHint(g,true),/Wagon 2 of 9/);
+  g.outcome='lost';
+  assert.equal(defendOrder(g),undefined);
+});
+
+test('a breach order targets the visible intruder and never a stale or hidden target',()=>{
+  const g=gate();
+  const enemy=g.units.find(u=>u.side===1 && u.lane!==g.lane && !u.hidden);
+  const {id,x,z}=enemy;
+  g.focus={x,z,label:'Stop the breach'};
+  assert.deepEqual(defendOrder(g),{type:'attack',target:id,x,z});
+  assert.ok(order(g,defendOrder(g)));
+  assert.equal(g.hero.target,id);
+  assert.match(riverHint(g,true),/Intercepting/);
+  enemy.hidden=true;
+  assert.equal(defendOrder(g),undefined);
+  enemy.hidden=false;
+  g.hero.hp=0;
+  assert.equal(defendOrder(g),undefined);
+  g.hero.hp=100;
+  enemy.hp=0;
+  assert.equal(defendOrder(g),undefined);
+  g.mission.room='cells';
+  assert.equal(defendOrder(g),undefined);
+});
+
+test('Lockup waits for an opening shot before guiding the player to the jailer and key',()=>{
   const siege=gate();
   siege.outcome='won';
   const g=createBattle(...missionSetup(proceed(record(newRun(0),siege))));
   const coach=planning(g);
+  advance(g,10);
+  assert.equal(g.hero.kills+g.hero.assists,0,'Fen chooses when the first fight starts');
+  assert.equal(coach.step(false),'rain');
+  assert.ok(order(g,{type:'cast',slot:0,x:40,z:41.5}));
+  assert.equal(coach.step(false),'','the first cast dismisses the lesson');
+  assert.ok(order(g,{type:'attack',x:40,z:43}));
   advance(g,10);
   assert.equal(coach.step(false),'locate');
   coach.used('locate');
