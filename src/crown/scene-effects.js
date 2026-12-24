@@ -246,6 +246,14 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       ring(pt,2.3,gold,2.7,'#ffc82420');
       disc(glow,pt,p*2.2,.53+pulse);
     }
+    if(!calm && view.visible(spring.x,spring.z)) {
+      for(let i=0;i<3;i++) {
+        const age=(t*.39+i/3)%1;
+        ctx.globalAlpha=.6*Math.sin(Math.PI*age);
+        ring(project(spring.x,spring.z,.26),.24+age*1.78,'#daffff',1.25);
+      }
+      ctx.globalAlpha=1;
+    }
     ring(project(spring.x,spring.z),2.7,'#69f9ff',2.5);
     ring(project(fireside.x,fireside.z),c.built?campRadius:3.5,c.built?mint:gold,2.36,'#ffb4270d');
     if(c.work>0 && !c.built)ring(project(fireside.x,fireside.z),3.3,mint,6,null,c.work);

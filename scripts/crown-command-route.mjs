@@ -61,7 +61,7 @@ try {
     };
     await p.goto(server.url+'/crown.html');
     await click('[data-do="start"]');
-    await click('.story-film .cut');
+    assert.equal(await p.locator('.story-film').count(),0,'starting a fight never opens a scene');
     await p.waitForSelector('.rc-intro');
     await shot('river-gate');
     if (touch) await click('[data-ability="0"]'); else await p.keyboard.press('q');
@@ -82,7 +82,7 @@ try {
     assert.equal(await p.evaluate(finishSiege),63);
     await p.reload();
     await click('[data-do="start"]');
-    await click('.story-film .cut');
+    assert.equal(await p.locator('.story-film').count(),0,'starting a fight never opens a scene');
     await p.waitForSelector('.rc-ally');
     const pack=()=>p.locator('.rc-pack [data-slot]').evaluateAll(els=>els.map(el=>el.getAttribute('aria-label')));
     const equipped=['Inspect Red briar','Use Star of the Ford','Use The Unbroken Oath'];

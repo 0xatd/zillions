@@ -1,3 +1,5 @@
+import { motion, reelCut } from './film-motion.js';
+import { leadIn } from './spoken.js';
 import { filmAudio } from './film-audio.js';
 import { screenplay } from './film-script.js';
 
@@ -24,7 +26,7 @@ export function scenes(j,keys) {
 export function watch(j,films,done=()=>{}) {
   const audio=filmAudio();
   const controls=new AbortController();
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const before=document.activeElement;
   const dialog=document.createElement('dialog');
   dialog.className='story-film';
@@ -42,7 +44,9 @@ export function watch(j,films,done=()=>{}) {
   const find=selector=>dialog.querySelector(selector);
   const pauseButton=find('.pause'),volumeButton=find('.volume');
   const canvas=find('canvas');
-  let projector,raf,closed=false,paused=false,previous=null,changed=true;
+  let art=motion(canvas,j,reduced);
+  let raf,closed=false,paused=false,previous=null,changed=true;
+  let ready=false,queue=0,asset,take,duration;
   let which=0,index=0,elapsed=0,start=0,length=0;
   const current=()=>films[which];
   const shot=()=>current().shots[index];
@@ -52,7 +56,7 @@ export function watch(j,films,done=()=>{}) {
     cancelAnimationFrame(raf);
     controls.abort();
     audio.dispose();
-    projector?.dispose();
+    art.dispose();
     document.title=title;
     dialog.close();
     dialog.remove();
@@ -70,6 +74,7 @@ export function watch(j,films,done=()=>{}) {
     label(pauseButton,paused?'Play':'Pause',paused?play:pause);
     label(volumeButton,audio.muted?'Unmute':'Mute',audio.muted?mute:sound);
     audio.pause(paused||document.hidden);
+    if(ready)art.pause(paused||document.hidden);
   }
   function caption() {
     const film=current();
@@ -78,36 +83,62 @@ export function watch(j,films,done=()=>{}) {
       find('header b').textContent=film.title;
       document.title=film.title+' · The Last Door';
     }
-    find('header span').textContent=shot().place || film.place;
+    if(!find('.animate'))find('header span').textContent=shot().place || film.place;
     find('.dialogue b').textContent=shot().who;
     find('p').textContent=shot().line;
     changed=true;
   }
+  function draw() {
+    const u=reduced?.56:elapsed/duration;
+    art.render(current(),shot(),asset,start+elapsed,u,elapsed,take);
+    changed=false;
+  }
+  async function load() {
+    const token=++queue;
+    ready=false;
+    canvas.setAttribute('aria-busy','true');
+    previous=null;
+    audio.stop();
+    const [mix,source]=await Promise.all([audio.read(current(),shot()),art.read(current(),shot())]);
+    if(closed || queue!==token)return;
+    asset=source;
+    take=mix.take;
+    duration=reelCut(current(),shot())?.duration ?? Math.max(shot().duration,take?take.duration+leadIn(shot())+.26:0);
+    length+=duration-shot().duration;
+    // Compile a new set's shaders before starting the dialogue clock.
+    draw();
+    ready=true;
+    canvas.removeAttribute('aria-busy');
+    audio.play(current(),index,mix);
+    art.pause(paused||document.hidden);
+    const film=current().shots[index+1]?current():films[which+1];
+    const next=current().shots[index+1] || film?.shots[0];
+    if(next) {
+      audio.read(film,next);
+      art.preload(film,next);
+    }
+  }
   function advance() {
-    start+=shot().duration;
+    start+=ready?duration:shot().duration;
     index++;elapsed=0;previous=null;
     if(!shot()) {
       which++;index=0;start=0;
       if(!current())return finish();
     }
     caption();
-    if(projector)audio.play(current(),index);
+    load().catch(finish);
   }
   function loop(now) {
     if(closed)return;
     try {
-      if(!paused&&!document.hidden) {
+      if(ready&&!paused&&!document.hidden) {
         if(previous!==null)elapsed+=Math.min(.25,(now-previous)/1000);
         previous=now;
-        if(elapsed>=shot().duration)advance();
+        if(elapsed>=duration)advance();
         if(closed)return;
       }
-      if(!document.hidden) {
-        if(changed||(!paused&&!reduced)) {
-          const u=reduced?.56:elapsed/shot().duration;
-          projector.render(current(),j,shot(),start+u*shot().duration,u);
-          changed=false;
-        }
+      if(ready&&!document.hidden) {
+        if(changed||(!paused&&!reduced))draw();
         find('.film-track div').style.transform='scaleX('+((start+elapsed)/length)+')';
       }
       raf=requestAnimationFrame(loop);
@@ -116,6 +147,23 @@ export function watch(j,films,done=()=>{}) {
   const title=document.title;
   const on=(node,event,fn)=>node.addEventListener(event,fn,{signal:controls.signal});
 
+  if(reduced){
+    const animate=document.createElement('button');
+    animate.className='animate';
+    animate.textContent='Play animation';
+    find('header span').append(animate);
+    on(animate,'click',()=>{
+      animate.remove();
+      reduced=false;
+      art.dispose();
+      art=motion(canvas,j,false);
+      if(ready)length-=duration-shot().duration;
+      elapsed=0;
+      find('header span').textContent=shot().place||current().place;
+      load().catch(finish);
+      pauseButton.focus({preventScroll:true});
+    });
+  }
   on(dialog,'cancel',e=>{e.preventDefault();finish();});
   on(dialog,'keydown',e=>{
     e.stopPropagation();
@@ -127,16 +175,10 @@ export function watch(j,films,done=()=>{}) {
   on(volumeButton,'click',()=>{audio.toggle();sync();});
   on(document,'visibilitychange',sync);
   on(window,'resize',()=>{changed=true;});
-  on(canvas,'webglcontextlost',()=>finish(Error('Film context lost')));
-  // The controls work while the renderer loads. A late import must never
-  // take back the page after a skip, even on a slow connection.
+  // The player can skip even while waiting for the first line.
   dialog.showModal();
   find('.next-line').focus({preventScroll:true});
   caption();sync();
-  import('./film-render.js').then(({projector:create})=>{
-    if(closed)return;
-    projector=create(canvas);
-    audio.play(current(),index);
-    raf=requestAnimationFrame(loop);
-  }).catch(finish);
+  load().catch(finish);
+  raf=requestAnimationFrame(loop);
 }

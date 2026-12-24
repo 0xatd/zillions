@@ -9,8 +9,9 @@ const labels={
 const num=n=>String(n).padStart(2,'0');
 const order=[...paths.flat(),'dawn'];
 function art(key,i) {
-  const {file,x,y,size}=frame(key,i);
-  return '<div class="still" aria-hidden="true" style="background-image:url('+file+');background-size:'+size+';background-position:'+
+  const {file,grid,x,y,size}=frame(key,i);
+  return '<div class="still" aria-hidden="true" style="'+
+    (grid===2?'aspect-ratio:16/9;':'')+'background-image:url('+file+');background-size:'+size+';background-position:'+
     (1+.98*x)+'% '+(1+.98*y)+'%"></div>';
 }
 function sheet(key) {

@@ -58,7 +58,14 @@ export function shelter(key) {
   const a=new Stonework();
   a.drum(0,0,[[0,2.1,oak],[.37,1.94,ash],[.52,1.96,brass]],6);
   if(key==='well') {
-    a.drum(0,0,[[.53,1.43,oil],[1.17,1.64,sheen],[1.31,1.68,gold],[1.32,1.41,0x3fffee]],10);
+    a.drum(0,0,[[.53,1.43,oil],[1.14,1.64,sheen],[1.22,1.72,brass],[1.34,1.71,gold],
+      [1.36,1.41,cream],[1.31,1.33,oil],[1.28,1.27,0x008cab],
+      [1.29,.88,0x24d5ca],[1.30,.41,0x7cfce4]],16);
+    for(let i=0;i<8;i++) {
+      const t=i*TAU/8,x=Math.sin(t),z=Math.cos(t);
+      a.tube(brass,[[x*1.49,.5,z*1.49,.1],[x*1.66,1.21,z*1.66,.13]]);
+      a.oval(i%2?oak:gold,x*1.56,1.38,z*1.56,.14,.12,.14);
+    }
   } else if(key==='stone')monolith(a,0,0,4,1.38);
   else {
     const high=key==='beacon'?3.7:key==='net'?1.65:2.36;
@@ -89,7 +96,25 @@ export function shelter(key) {
   return a.finish(key);
 }
 
-function ground(world,g) {
+// The center of the carved medallion in shore.webp is at (50%,72.4%).
+// Anchor the art to the playable fire, with the moss edge behind the palms.
+// The low-poly bank below still reaches the surf if the texture is missing.
+function courtyard(world,image) {
+  const texture=new T.Texture(image);
+  texture.colorSpace=T.SRGBColorSpace;
+  texture.anisotropy=4;
+  texture.needsUpdate=true;
+  const depth=55;
+  const floor=new T.Mesh(new T.PlaneGeometry(56,depth),new T.MeshLambertMaterial({map:texture}));
+  floor.name='Eyne causeway';
+  floor.receiveShadow=true;
+  floor.rotation.x=-Math.PI/2;
+  floor.position.set(fireside.x,-.022,fireside.z-depth*.224);
+  world.add(floor);
+}
+
+function ground(world,g,shore) {
+  if (shore) courtyard(world,shore);
   const a=new Stonework();
   const sand=[0xae7045,0xba7546,0xd19953,0xe5af5b],moss=[0x276652,0x2d7956,0x287256,0x39894e];
   const rows=[];
@@ -126,36 +151,39 @@ function ground(world,g) {
     if(i%4===0)fan(a,x,z,.54+i%7*.094,i%3===0);
     else a.oval(i%2?0x377255:0x796045,x,0,z,.37,.136,.25,6,3);
   }
-  a.drum(spring.x,spring.z,[[-.2,2.72,oil],[.2,2.5,sheen],[.24,2.19,0x27bcef]],12);
+  a.drum(spring.x,spring.z,[[-.2,2.72,oil],[.2,2.5,sheen],[.22,2.24,0x09537e],
+    [.23,1.96,0x00c4cc],[.24,1.49,0x1bdae7],[.25,.95,0x0687b7],[.26,.41,0x054587]],20);
   for(let i=0;i<12;i++) {
     const x=Math.cos(i*TAU/12),z=Math.sin(i*TAU/12);
-    a.oval(sheen,57+x*2.49,.23,36+z*2.49,.55,.49,.5);
+    const h=.34+.12*Math.sin(i*13);
+    a.oval(i%2?oil:sheen,spring.x+x*2.49,.19,spring.z+z*2.49,.55,h,.5);
+    if(i%3===0)fan(a,spring.x+x*2.68,spring.z+z*2.68,1.19,i%2===0);
     a.oval(oil,40+x*1.33,.13,43+z*1.33,.4,.35,.38);
     a.tube(oak,[[40+x,.22,43+z,.25],[40,1.28,43,.14]]);
   }
   for(let i=0;i<230;i++) {
     const z=10+(i*13.45)%47,x=16+(i*7.31)%48;
     const trail=Math.min(Math.abs(x-40-3*Math.cos(z*.23)),Math.abs(z-41+2*Math.sin(x*.24)));
-    if(trail<3.2 || z>50) {
+    if((trail<3.2 || z>50) && !shore) {
       a.oval(i%2?0xbe894e:0xe1a966,x,-.014,z,.52+.19*Math.cos(i),.055,.33,6,3);
-    } else fan(a,x,z,.28+.168*Math.cos(i*71),i%8===0);
+    } else if(trail>=3.2 && z<=50)fan(a,x,z,.28+.168*Math.cos(i*71),i%8===0);
   }
   a.oval(glass,40,.53,43,.86,.56,.86);
   world.add(a.finish('The copper coast'));
 }
 
-export function coastScene(world,g,lights,sun) {
+export function coastScene(world,g,lights,sun,paint={}) {
   const place=(node,x,z,y=0)=>{
     node.position.set(x,y,z);
     world.add(node);
     return node;
   };
-  ground(world,g);
+  ground(world,g,paint.shore);
   place(frog(),40,10.73);
   const wreck=place(hull(),23,60,-.14);
   wreck.rotation.set(.34,.15,-.18);
   wreck.scale.setScalar(1.87);
-  lights.push({...fireside,y:1.26,size:1.47});
+  lights.push({...fireside,y:1.26,size:1.01});
   const piles=g.coast.piles.map(({x,z})=>{
     const a=new Stonework();
     for(const [y,d] of [[.33,.33],[.33,-.33],[.9,0]]) {

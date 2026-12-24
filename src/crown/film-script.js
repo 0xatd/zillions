@@ -35,7 +35,7 @@ function shot(id,view,duration,who,line,cue) {
   const place={
     open:'Highmere · The quay',return:'Highmere · The quay',reunion:'Highmere · The quay',
     sail:'Southbound · Dawn',hunt:'The southern reefs',boat:'On deck',refuse:'On deck',home:'On deck',helm:'On deck',
-    break:'The southern reefs',
+    shoal:'On deck',walk:'On deck',sorry:'On deck',break:'The southern reefs',
   }[id];
   return {id,camera:views[view],duration,who,line,cue,place};
 }
@@ -47,78 +47,81 @@ export function screenplay(key,after,j) {
   const s=shot;
   switch(key) {
     case 'gate':return !after?scene('The last wagon',
-      s('city','city',3.9,'Captain of the watch','Drop the gate, ranger. The city is lost.','bell'),
-      s('bess','driver',4.5,'Bess · Wagon driver','My sister’s in the cells. Will you check before I go?'),
-      s('promise','promise',4,'Fen','If there’s anyone alive down there, they’ll knock three times.','signal'),
-      s('hold','ranger',3.8,'Fen','You drive the last wagon, Bess. I’ll keep the road open.')):
+      s('city','city',2.85,'Captain of the watch','Drop the gate! That’s an order!','bell'),
+      s('bess','driver',4.25,'Bess · Wagon driver','Fen! My sister’s down there. Rill. She’s in the cells.'),
+      s('promise','promise',3.9,'Bess','Three knocks on the grate. She’ll know it’s me.','signal'),
+      s('hold','ranger',3.1,'Fen','Keep a seat for her. I’ll go.')):
     scene('Sixty-three',
-      s('ninth','two',3.3,'Bess','That’s the last of them. Did you hear her?','bell'),
-      s('listen','ranger',2.9,'Beneath the gate','Three knocks.','knock'),
-      s('order','driver',3.1,'Captain of the watch','Keep it open and they’ll be across the bridge.'),
-      s('lie','shame',3.5,'Fen','The cells are empty, Bess. Go.'),
-      s('fall','rubble',3.7,'Highmere falls','Sixty-three make it across. Fen goes down with the wall.','crash'));
+      s('ninth','two',2.8,'Bess','Did she answer? Fen?','bell'),
+      s('listen','ranger',2.42,'Beneath the gate','Three knocks.','knock'),
+      s('order','city',2.65,'Captain of the watch','They’re on the bridge! Shut it!'),
+      s('lie','shame',3.95,'Fen','Nobody answered, Bess. Go.'),
+      s('fall','rubble',3.37,'Bess · Highmere falls','Fen!','crash'));
     case 'cells':return !after?scene('The wrong side of the bars',
-      s('wake','waking',4.4,'The city prison','Fen wakes in a flooded cell. Someone has cut his irons.','wash'),
-      s('rescue','ally',5.6,a,c.first),
-      s('keys','vault',3.7,a,'Two jailers. Two keys. We get out together.')):
+      s('wake','waking',3.55,'Fen','Bess? Did the wagon get across?','wash'),
+      s('rescue','ally',3.95,a,c.first),
+      s('keys','vault',3.1,a,'Those two have our keys. Can you stand?')):
     scene('The pipes',
-      s('free','doorway',3.4,'Beyond the north door','Three taps travel up the pipes.','knock'),
-      s('reply','two',3.9,'Fen','I hear you. Keep knocking. I’ll find you.','answer'));
+      s('free','doorway',2.65,'Beyond the north door','Three taps travel up the pipes.','knock'),
+      s('reply','two',3.16,'Fen','I hear you! Keep doing that!','answer'));
     case 'kiln':return !after?scene('The price of a seat',
-      s('furnace','vault',4.1,a,'They’re burning sacks of ferry tokens. Why?','fire'),
-      s('memory','ranger',3.4,'Fen','One little brass boat for every seat across the river.')):
+      s('furnace','vault',3.33,a,'All that brass. Why melt it down?','fire'),
+      s('memory','ranger',3.53,'Fen','Ferry tokens. There’s a name on every one.')):
     scene('Paid in full',
-      s('coin','token',3.6,a,'Read the name on the back.','chime'),
-      s('fare','ranger',4.2,'Fen','Rill. That’s Bess’s sister. She paid her way out.'));
+      s('coin','token',2.9,a,'Here. This one’s still warm.','chime'),
+      s('fare','ranger',4.12,'Fen','Rill. She bought a seat. They locked her up anyway.'));
     case 'crypt':return !after?scene('Paper boats',
-      s('light','boat',3.8,a,'Look. Somebody’s floating lights up from the cells.','wash'),
-      s('water','vault',3.4,'Fen','Follow them back. Watch the water.')):
+      s('light','boat',3.42,a,'Mind your feet. There’s a candle in that one.','wash'),
+      s('water','vault',2.9,'Fen','Somebody’s folded these by hand.')):
     scene('A letter',
-      s('paper','boat',3.9,'On the folded paper','Bess, I can hear the wheels overhead.','chime'),
-      s('ink','ranger',3.7,'Fen','It’s signed Rill. Her sister was right under us.'));
+      s('paper','boat',3.48,'On the folded paper','Bess, I can hear your bad wheel squeaking.','chime'),
+      s('ink','ranger',3.46,'Fen','Rill. She was right under the cart.'));
     case 'sluice':return !after?scene('The woman at the wheel',
-      s('wheel','wheel',3.7,'Rill',mint?'That’s my ferry token. You found it.':'My letter. Did Bess get to read it?','chain'),
-      s('rill','ally',4,'Rill','You came back for us. I knew she’d send somebody.'),
-      s('wait','ranger',3.2,'Fen','Get them clear of the water. Then I’ll tell you.')):
+      s('wheel','wheel',3.48,'Rill',mint?'That’s my token. Where did you get it?':'My letter! Did Bess send you?','chain'),
+      s('rill','ally',3.35,'Rill','She’d have come herself. Is she hurt?'),
+      s('wait','ranger',3.77,'Fen','She got across. Here, let me take the weight.')):
     scene('What Fen heard',
-      s('confess','shame',4.9,'Fen','I heard you knock. I told Bess the cells were empty.'),
-      s('holdfast','ally',4.1,'Rill','I know. I could hear you through the grate.'),
-      s('lastWord','two',4.5,'Rill','Hold the wheel, ranger. I’ve got a man in there with one leg.','chain'),
-      s('reckon','friend',5,a,c.answer));
+      s('confess','shame',4.45,'Fen','I heard you. I told Bess nobody answered.'),
+      s('holdfast','ally',4.08,'Rill','I heard that too, Fen. It’s a grate.'),
+      s('lastWord','two',3.76,'Rill','Keep turning. There’s a man in there with one leg.','chain'),
+      s('reckon','friend',3.87,a,c.answer));
     case 'choir':return !after?scene('The order',
-      s('chimes','bells',3.6,'From the bells','The cells are empty. All clear.','bell'),
-      s('echo','ranger',3.4,'Fen','That’s my voice. How far does it carry?')):
+      s('chimes','bells',3.31,'From the bells','Nobody answered, Bess. Go.','bell'),
+      s('echo','ranger',3.35,'Fen','How many times have they played that?')):
     scene('A gap in the ringing',
-      s('silence','bells',3.7,'Rill','In the quiet you can hear the tide turning.','wash'),
-      s('moor','two',4.4,'Rill','My ship’s moored under the city. Can you get us to the quay?'));
+      s('silence','bells',2.56,'Rill','Listen. That’s the tide.','wash'),
+      s('moor','two',3.72,'Rill','If the Magpie’s still afloat, I can get us out.'));
     case 'bridge':return !after?scene('One at a time',
-      s('bridge','span',3.8,'Rill','One at a time. This bridge is coming out of the wall.','chain'),
-      s('rear','ranger',3.4,'Fen','Go. I’ll be right behind the last one.')):
+      s('bridge','span',3.3,'Rill','One at a time. Wait till I say.','chain'),
+      s('rear','ranger',2.89,'Fen','You go. I’ll bring up the rear.')):
     scene('A hand on the rope',
-      s('rope','ranger',3.7,'Rill','Take my hand. I’m down to my last good rope.','chain'),
-      s('ship','ally',4.8,'Rill','There’s a ship under the city. Mine. Get us to the quay.'));
+      s('rope','ranger',2.8,'Rill','Give me your hand. Fen!','chain'),
+      s('ship','ally',3.91,'Rill','See those red sails? That’s my girl.'));
     case 'warden':return !after?scene('The captain of the watch',
-      s('offer','mask',4.1,'The Gaoler','Leave the prisoners. One key. One ranger.','chain'),
-      s('know','ranger',3.6,'Fen','I know that voice. You gave the order on the wall.'),
-      s('threat','gaoler',4.2,'The Gaoler',tower?'I get a crown a head. Let the bells call you a hero.':'Cut the rope. I get paid. You go free.')):
+      s('offer','mask',3.92,'The Gaoler','Take the key, ranger. Walk out alone.','chain'),
+      s('know','ranger',3.57,'Fen','Captain? You were up there with me.'),
+      s('threat','gaoler',4.05,'The Gaoler',tower?'Want the bells to tell them what you did?':'Cut the rope. You’ve left them once.')):
     scene('The last door',
-      s('outside','lock',3.6,a,'It only turns from the quay. Somebody’s casting off.','wash'),
-      s('truth','shame',4.1,'Fen','There are people down here. Please.'),
-      s('slide','door',3.5,'The quay','Fen slides the key under the door. He waits.','chime'));
+      s('outside','lock',3.38,a,'No keyhole on this side. Try the gap.','wash'),
+      s('truth','shame',3.63,'Fen','Can anybody hear me? There are people down here!'),
+      s('slide','door',3.1,'Fen','Here. I’m sliding you the key.','chime'));
     case 'dawn':return scene('The Magpie',
-      s('open','doorway',3.6,'Bess','I heard you the first time, Fen.','chain'),
-      s('return','driver',4.2,'Bess','Then I heard my sister knocking under the wheels.'),
-      s('reunion','two',4,'Rill','You stole my ship, you beautiful girl.','chime'),
-      s('sail','passage',5.2,'The Magpie · A pirate ship','By dawn the sixty-three and the freed prisoners are at sea.','sail'),
-      s('hunt','storm',4.8,'Nineteen days later · The southern reefs','The prison fleet is closing in. Ahead, a reef.','storm'),
-      s('boat','ally',4.6,'Captain Rill','The longboat takes eight. You can row your friends ashore.'),
-      s('refuse','ranger',3.7,'Fen','How many can you get ashore if you wreck her?'),
-      s('home','ally',3.8,'Captain Rill','I was born on this ship, Fen.'),
-      s('helm','two',4.3,'Captain Rill','All of them. Hold the wheel, ranger.','bell'),
-      s('break','wreck',3.8,'The reef','The Magpie strikes the reef broadside.','crash'),
-      s('beach','island',5.1,'Orosythos · The copper coast','They carry the last man from the wreck. Fen checks the hold twice.','wash'),
-      s('shore','two',4.2,a,'They’re all here, Fen. You can stop counting.'),
-      s('forest','ruins',4.7,'From the jungle','Three knocks.','knock'),
-      s('hear','ranger',3.3,'Fen','I hear you.'));
+      s('open','doorway',3.28,'Bess','I drove all the way across that bridge.','chain'),
+      s('return','driver',4.05,'Bess','Got to the other side. Looked at the empty seat.'),
+      s('reunion','two',3.26,'Rill','You came back for me.','chime'),
+      s('sail','passage',4.0,'Bess','I had to borrow your ship.','sail'),
+      s('hunt','storm',3.792,'Bess','Rill! They’re gaining on us!','storm'),
+      s('boat','ally',3.92,'Captain Rill','The boat takes eight. Give me eight names.'),
+      s('refuse','ranger',3.08,'Fen','How deep is it past that reef?'),
+      s('shoal','ally',3.18,'Captain Rill','Waist deep. Fen, don’t.'),
+      s('walk','ranger',2.87,'Fen','They could walk ashore.'),
+      s('home','ally',5.8,'Captain Rill','Dad used to stand me on his boots so I could reach this wheel.'),
+      s('sorry','ranger',2.75,'Fen','Rill, I’m sorry.'),
+      s('helm','two',4.25,'Captain Rill','Other side. Both hands. Pull!','bell'),
+      s('break','wreck',3.75,'The reef','The mast snaps.','crash'),
+      s('beach','island',3.61,'Fen','We’re one short. Where’s the girl in blue?','wash'),
+      s('shore','two',3.8,a,'She’s with Bess. Sit down before you fall down.'),
+      s('forest','ruins',3.24,'From the jungle','Three knocks.','knock'),
+      s('hear','ranger',2.68,'Fen','I hear you.'));
   }
 }
