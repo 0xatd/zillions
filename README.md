@@ -47,8 +47,10 @@ camera returns on its own after a short look.
 The campaign button remembers your active save and opens **Campaign map**
 when you return. Choose **Continue** to resume your checkpoint or **Replay**
 to play a cleared mission again, even after landfall. A replay leaves your
-save untouched. Unreached missions appear as **????**. Use **Scenes** to
-watch a cleared mission’s story. In the first two missions you can toggle
+save untouched. Unreached missions appear as **????**. Use the up and down
+arrows to preview available missions. Enter opens the selection. Escape
+returns to the story. Starting over asks before replacing a completed run.
+Use **Scenes** to watch a cleared mission’s story. In the first two missions you can toggle
 **Battle tips** in the pause menu.
 
 Each mission has a short scene before play and after victory. Pause, advance a
