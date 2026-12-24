@@ -6,7 +6,7 @@
 #launch-screen {
   display:grid; place-items:end center; height:100%; width:100%;
   text-align:center; color:#fff2d0; background:linear-gradient(0deg,#020a12 0%,#04141cef 14%,#05151eb0 33%,transparent 66%),
-    url("assets/crown/cover.webp") center / cover;
+    url("assets/crown/watchman.webp") center / cover;
   background-color:#081822;
 }
 #launch-screen > div { padding:12px 24px clamp(18px,8dvh,85px); text-shadow:0 2px 12px #000; }

@@ -1,5 +1,6 @@
 import { script, paths, companions } from './chronicle.js';
 import { savedItems, KEY_GIFTS, POWERS } from './sim-gear.js';
+import { islandMission, readCamp } from './settlement.js';
 import { voices } from './voices.js';
 
 export const difficulties={Story:.8,Standard:1,Veteran:1.17};
@@ -19,6 +20,7 @@ export function newRun(seed,prior) {
   };
 }
 export function stage(j) {
+  if (j.camp) return 'camp';
   if (j.after) return 'result';
   const done=j.records.length;
   if (done===paths.length) return 'end';
@@ -44,6 +46,9 @@ export function offers(j) {
 }
 export function proceed(j,key) {
   switch(stage(j)) {
+    case 'end':
+      if (key==='land') return {...j,camp:{nights:0,houses:[]}};
+      break;
     case 'result':return {...j,after:false};
     case 'power':
       if (offers(j).some(p=>p.key===key)) return {...j,powers:[...j.powers,key]};
@@ -54,7 +59,12 @@ export function proceed(j,key) {
   }
   return j;
 }
-export function missionSetup(j) {
+export function missionSetup(j,job) {
+  if(j.camp) {
+    const m=islandMission(j,job);
+    return m?[m,{seed:(j.seed+83*m.night)>>>0,difficulty:difficulties[j.level],
+      hero:'sniper',companion:j.companion,powers:j.powers,carry:j.carry,gift:j.gift}]:null;
+  }
   if (!['cover','brief'].includes(stage(j))) return null;
   const id=j.records.length+1, first=id===1;
   const key=activeRoom(j), info=script[key];
@@ -72,7 +82,16 @@ function report(g) {
   return {kills:g.stats.kills,deaths:g.stats.deaths,gold:g.stats.gold,time:Math.ceil(g.time)};
 }
 export function record(j,g) {
-  if(g.outcome!=='won' || !missionSetup(j) || g.mission.room!==activeRoom(j)) return j;
+  if(g.outcome!=='won') return j;
+  if(j.camp) {
+    const plan=islandMission(j,g.mission.job);
+    if(!plan || g.room!=='coast' || plan.night!==g.mission.night || !g.coast?.built) return j;
+    const {level,items,xp,gold}=g.hero;
+    const houses=plan.houses;
+    if(houses.length<3) houses.push(plan.job);
+    return {...j,carry:{level,xp,gold,items:savedItems(items)},camp:{nights:Math.min(plan.night,999999),houses}};
+  }
+  if(!missionSetup(j) || g.mission.room!==activeRoom(j)) return j;
   const {level,items,xp,gold}=g.hero;
   const next={...j,after:true,records:[...j.records,report(g)]};
   // The escape has its own level and purse. Fen keeps his pack at the gate.
@@ -117,6 +136,10 @@ export function readJourney(value) {
     if(!Array.isArray(c?.items)) return null;
     j.carry={items:savedItems(c.items)};
     if(n>=2) Object.assign(j.carry,{gold:score(c.gold),xp:score(c.xp),level:score(c.level,8)||1});
+  }
+  if(n===paths.length && !j.after) {
+    const camp=readCamp(value.camp);
+    if(camp)j.camp=camp;
   }
   return j;
 }

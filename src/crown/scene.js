@@ -1,3 +1,4 @@
+import { coastScene, coastPalette } from './scene-coast.js';
 import { body } from './scene-target.js';
 import { flames } from './scene-flame.js';
 import * as THREE from 'three';
@@ -168,8 +169,8 @@ export function createScene(canvas,g,paint={}) {
   const world=new THREE.Scene();
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.5,160);
   const delve=g.mission.kind==='delve';
-  const view=campaignView(camera,g.mission.kind==='hold',delve,g.room==='cells');
-  const palette=delve?prisonTheme(g.room):seasonFor(g.mission);
+  const view=campaignView(camera,g.mission.kind==='hold',delve,g.room==='cells'||!!g.coast);
+  const palette=g.coast?coastPalette:delve?prisonTheme(g.room):seasonFor(g.mission);
   const lights=[];
   world.background=new THREE.Color(palette.haze);
   world.fog=new THREE.Fog(palette.haze,76,104);
@@ -195,7 +196,7 @@ export function createScene(canvas,g,paint={}) {
   // per torch would force all meshes to shade the entire city every frame.
   const braziers=Array.from({length:delve?(low?2:5):low?1:3},()=>new THREE.PointLight(palette.accent||0xff813c,28,9,1.68));
   world.add(...braziers);
-  const room=delve?prison(world,g,palette,lights,paint):null;
+  const room=g.coast?coastScene(world,g,lights,sun):delve?prison(world,g,palette,lights,paint):null;
   const ripples=delve?null:paintLand(world,g,palette,paint);
   const buildings=room?.buildings||ramparts(world,g,palette,lights);
   const flicker=flames(world,lights,palette);

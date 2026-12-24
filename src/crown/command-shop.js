@@ -10,7 +10,7 @@ export const gearTip = item => typeOf(item) + (item.cooldown ? ' · ' + item.coo
 // text becomes markup. Only the simulation decrements the purse or trades gear.
 export function market(dialog,game,send,initial) {
   const hero = game.hero;
-  const footnote = game.mission.room==='gate' ? 'Items carry over. Spend your gold before the siege ends.' :
+  const footnote = game.coast ? 'Gold and gear carry over at dawn.' : game.mission.room==='gate' ? 'Items carry over. Spend your gold before the siege ends.' :
     game.mission.kind==='delve' ? 'Keep your gold and gear between dungeon rooms.' : 'Gold and gear last for this battle.';
   const categories = [
     ['Supplies',ITEMS.filter(i => i.consumable)],

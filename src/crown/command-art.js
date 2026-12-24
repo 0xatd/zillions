@@ -31,11 +31,12 @@ function tile(sheet,index,columns,rows) {
   const left=-(index%columns)*size-bleed;
   const top=-Math.floor(index/columns)*size-bleed;
   const style=`width:${columns*size}%;height:${rows*size}%;left:${left}%;top:${top}%`;
-  const role=sheet==='faces'?'rc-portrait':'rc-enamel';
+  const role=sheet==='faces'||sheet==='fen-eyes'?'rc-portrait':'rc-enamel';
   return `<span class="${role} rc-tile" aria-hidden="true"><img src="assets/crown/${sheet}.webp" style="${style}" alt="" draggable="false"></span>`;
 }
 
-export function portrait(key) {
+export function portrait(key,eyes=0) {
+  if(key==='sniper')return tile('fen-eyes',eyes,4,1);
   const index=['sniper','turtle','danny','vesper'].indexOf(key);
   return tile('faces',Math.max(0,index),2,2);
 }

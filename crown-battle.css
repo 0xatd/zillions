@@ -624,3 +624,8 @@
   .rc-hud .rc-shop {padding:2px 4px}
   .rc-hud .rc-intro .rc-gold {padding:5px}
 }
+
+.rc-hud .rc-head .rc-shore {position:absolute;top:59px;right:0;display:flex;gap:13px;padding:9px 14px;color:var(--jade);font-weight:700}
+.rc-shore span:nth-child(2) {color:#83eaff}
+.rc-shore span:last-child {color:var(--sun)}
+.rc-hud .rc-shore span.critical {color:#ff9966}

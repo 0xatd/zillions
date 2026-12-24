@@ -258,3 +258,19 @@ body:has(.story-film){overflow:hidden}
 #chronicle .film-link{font:700 17px var(--ui);color:var(--gold);margin-left:auto;padding:8px;white-space:nowrap}
 #chronicle .film-link:hover{text-decoration:underline}
 @media(max-width:580px){#chronicle.itinerary li>div{gap:6px;padding-inline:4px}#chronicle .film-link{font-size:15px}}
+
+#chronicle.camp .decision {justify-content:space-between;gap:15px}
+#chronicle.camp .decision span span {display:block;color:#d1e2ec;margin-top:4px}
+#chronicle.camp .decision i {color:var(--gold);font-size:2em}
+#chronicle .camp-identity {display:flex;align-items:center;gap:14px}
+#chronicle .camp-identity .rc-tile {width:46px;height:46px;border:1px solid var(--gold);border-radius:50%}
+#chronicle .plan {margin:24px auto 18px}
+#chronicle .camp-foot {display:flex;justify-content:space-between;align-items:center;gap:12px}
+#chronicle.camp .art {max-width:79vh;justify-self:center;width:100%}
+@media(min-width:960px) and (max-height:820px) {
+  #chronicle.camp section {padding-block:18px}
+  #chronicle.camp h1 {margin:8px 0 15px}
+  #chronicle.camp .plan {margin-block:18px 12px}
+  #chronicle.camp .decision {padding:10px 16px}
+  #chronicle.camp .aside {margin-top:10px}
+}

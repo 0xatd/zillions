@@ -1,3 +1,4 @@
+import { fireside, idol, spring, canInvoke, campRadius } from './settlement.js';
 import { jailerMarks } from './scene-jailers.js';
 import { poseTime, attackPhase } from './scene-timing.js';
 import { attention, brackets, cadence, healthBars } from './scene-target.js';
@@ -237,6 +238,32 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
     ctx.strokeStyle=gold;ctx.lineWidth=2.48;ctx.stroke();
   }
 
+  function coastMarks(g,t,calm) {
+    const c=g.coast;
+    const pulse=calm?0:Math.sin(t*4)*.3;
+    if(c.wood<g.total)for(const pile of c.piles) {
+      const pt=project(pile.x,pile.z);
+      ring(pt,2.3,gold,2.7,'#ffc82420');
+      disc(glow,pt,p*2.2,.53+pulse);
+    }
+    ring(project(spring.x,spring.z),2.7,'#69f9ff',2.5);
+    ring(project(fireside.x,fireside.z),c.built?campRadius:3.5,c.built?mint:gold,2.36,'#ffb4270d');
+    if(c.work>0 && !c.built)ring(project(fireside.x,fireside.z),3.3,mint,6,null,c.work);
+    if(canInvoke(g)) {
+      ring(project(idol.x,idol.z),3,'#b1ff44',3,'#aefa381c');
+      ring(project(idol.x,idol.z),2.8,mint,6,null,c.invoke);
+    }
+    if(c.storm && !calm) {
+      ctx.beginPath();
+      for(let i=0;i<195;i++) {
+        const x=(i*381.67+114*t)%w,y=(i*77.22+t*(465+i%5*55))%h;
+        ctx.moveTo(x,y);
+        ctx.lineTo(x+3,y+16);
+      }
+      ctx.strokeStyle='#98eeff46';ctx.lineWidth=1.27;ctx.stroke();
+    }
+  }
+
   function prisonMarks(g,t,calm) {
     for(const b of g.brush) {
       if(!view.visible(b.x,b.z))continue;
@@ -279,7 +306,8 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       if(age<0||!view.visible(z.x,z.z))continue;
       const f=age/.39,pt=project(z.x,z.z);
       ctx.globalAlpha=1-f;
-      ring(pt,z.r*(.72+.28*f),'#ffc15e',2.8,'#ff853423');
+      if(z.kind==='squall')ring(pt,z.r*(.72+.28*f),'#a0efff',3,'#54ccff75');
+      else ring(pt,z.r*(.72+.28*f),'#ffc15e',2.8,'#ff853423');
       ctx.globalAlpha=1;
       if(calm)continue;
       const fire=z.kind==='fire';
@@ -565,6 +593,7 @@ export function fieldPaint(canvas,view,buildings,lights,cast,palette) {
       concealed.clear();
       for(const u of g.units)if(u.hidden&&u.side===1)concealed.add(u.id);
       watchfires(t,calm);
+      if(g.coast)coastMarks(g,t,calm);
       if(palette.prison)prisonMarks(g,t,calm);
       objectives(g,t);
       while(active.length&&now-active[0].t>.9)active.shift();

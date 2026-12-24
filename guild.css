@@ -154,7 +154,7 @@
   padding:58px 0 40px max(7.6vw,calc((100vw - 1700px)/2));
   overflow:auto;
   background:linear-gradient(90deg,#060929f7,#091437cc 29%,#07103944 50%,transparent 66%),
-    linear-gradient(0deg,#070d2eaa,transparent 24%),url(assets/crown/cover.webp) 65% center/cover;
+    linear-gradient(0deg,#070d2eaa,transparent 24%),url(assets/crown/watchman.webp) 65% center/cover;
 }
 #screen-account.story-home :is(.title-campaign,.title-tools) {
   box-sizing:border-box;
