@@ -54,6 +54,21 @@ function filmStrip(shot) {
   }};
 }
 
+// A video seek briefly drops HAVE_CURRENT_DATA. Keep the last decoded
+// frame on the canvas during that gap. A broken or stalled clip still
+// hands off to the live scene.
+export function drawMovie(asset,elapsed,draw) {
+  const v=asset.movie;
+  if(!v || v.error)return false;
+  if(v.seeking || v.readyState<2) {
+    return asset.lastFrame!=null && elapsed-asset.lastFrame<.5;
+  }
+  draw(v,v.videoWidth,v.videoHeight,'movie');
+  asset.lastFrame=elapsed;
+  if(Math.abs(v.currentTime-elapsed)>.16)v.currentTime=elapsed;
+  return true;
+}
+
 export function motion(canvas,j,reduced) {
   const still=illustration(canvas),ctx=canvas.getContext('2d');
   const surface=document.createElement('canvas');
@@ -119,13 +134,8 @@ export function motion(canvas,j,reduced) {
   }
   function render(film,shot,asset,t,u,elapsed,take) {
     active=asset;
-    const v=asset.movie;
-    if(v && !v.error && v.readyState>=2){
-      if(!v.seeking&&Math.abs(v.currentTime-elapsed)>.16)v.currentTime=elapsed;
-      draw(v,v.videoWidth,v.videoHeight,'movie');
-      return;
-    }
-    if(v)stage();
+    if(drawMovie(asset,elapsed,draw))return;
+    if(asset.movie)stage();
     if(!reduced&&live&&!failed){
       try{
         live.render(film,j,shot,t,u,articulation(take,elapsed-leadIn(shot)));

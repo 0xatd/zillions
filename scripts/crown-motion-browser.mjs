@@ -7,7 +7,8 @@ import { startReviewServer } from './playability-static-server.mjs';
 
 const server=await startReviewServer();
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,
-  args:['--no-sandbox','--ignore-gpu-blocklist','--use-angle=gl']});
+  args:process.env.CI ? ['--use-angle=swiftshader','--enable-unsafe-swiftshader']
+    : ['--no-sandbox','--ignore-gpu-blocklist','--use-angle=gl']});
 try{
   const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'no-preference'});
   const errors=[];
@@ -52,12 +53,15 @@ try{
   };
   await show(['reunion','hunt','boat','beach']);
   await moving('stage');
+  await page.click('.pause');
   await snap('live');
   await page.click('.next-line');
+  await ready('movie');
+  await page.click('.pause');
   await moving('movie');
-  await snap('hunt');
   await page.click('.pause');
   await page.waitForFunction(()=>window.sources.at(-1)?.ctx.state==='suspended');
+  await snap('hunt');
   const a=await pixels();
   await page.waitForTimeout(260);
   assert.equal(a===await pixels(),true,'pause freezes the displayed frame');
