@@ -46,6 +46,11 @@ match. The browser owns the solo simulation and checkpoints.
 
 - `src/crown/chronicle.js` supplies both the story and `storyboard.html`.
   The illustrated book runs without a renderer, a save or a network client.
+- `film-script.js` selects dialogue and shots for the recorded route and
+  companion. `film.js` owns playback, captions and skip. `film-render.js`
+  loads on demand and owns one Three.js renderer per viewing. `film-audio.js`
+  shares the battle mute preference and the three knocks. No battle time
+  passes during these scenes. A win commits before its closing film.
 - `journey.js` validates three local slots under `zillions:fen:1`. A revision
   check protects later progress in a second tab. Room wins and choices save
   immediately. Reloading during combat restarts the room. River Gate saves

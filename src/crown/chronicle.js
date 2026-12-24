@@ -7,7 +7,7 @@ export const companions = {
     bond:'Pell taught Fen the three knocks for a living soul trapped under stone. He was down in the cells trying to get people out when his pupil dropped the gate.',
     first:'I taught you that signal on the kitchen table. You were five. You made me practice until my fingers hurt.',
     answer:'I told them you couldn’t hear us over the fighting. What do I tell them now?',
-    last:'Pell sets two bowls on the table. He sits opposite Fen. Neither eats. Under the table, the old man knocks three times. Fen answers.',
+    last:'Pell takes Fen’s hand. For once it’s the old man who’s shaking. Fen taps three times against his palm.',
   },
   danny:{
     name:'Nix',role:'Shadow thief',panel:1,
@@ -15,7 +15,7 @@ export const companions = {
     bond:'The last time Nix saw Fen, the ranger was turning the key on his cell. Nix had stolen ferry tickets for families who could never have paid. He knows exactly what a locked door costs.',
     first:'I spent three winters wondering what I’d say to you if we ever traded places. Up you get.',
     answer:'I’d have dropped it too. You wanted me to say that, didn’t you?',
-    last:'Nix holds out his wrists on the landing. Fen puts the keys in his hands. When he tries to give them back, Fen is already helping a woman off the boat.',
+    last:'Nix holds out his wrists. Fen puts the Gaoler’s keys in his hands. Nix chooses one, puts it in his pocket and throws the rest into the surf.',
   },
   vesper:{
     name:'Vesper',role:'Moth weaver',panel:2,
@@ -37,11 +37,11 @@ export const script = {
     goal:'Hold the River Gate for 4:30 while nine wagons carry 63 people across the river.',
     tip:'Move between the three lanes. Your guards return automatically up to a limit of 18. Spend gold between waves.',
     shots:[
-      'Highmere burns from the river up. The Drowned march out of the shallows. A young ranger named Fen has orders to close the city gate.',
-      'He holds it for nine wagons. As the last wheel clears the sill, three knocks come from the prison below. The horde is almost through.',
-      'Fen drops the gate. He tells the last driver the cells are empty. He ties a green strip to the wheel to mark it clear. Then the wall gives way under his feet.',
+      'The captain orders Fen to drop the gate. Bess, the last wagon driver, asks him to listen for her sister Rill in the cells below.',
+      'Nine wagons cross. Sixty-three people live. With the Drowned on his heels, Fen hears three knocks.',
+      'He tells Bess the cells are empty and drops the gate. Highmere falls. The wall gives way beneath him.',
     ],
-    speaker:'Fen',line:'All sixty-three. There’s nobody else.',
+    speaker:'Fen',line:'The cells are empty, Bess. Go.',
     turn:'He knows the sound. He also knows who will die if he waits. He can live with pulling the lever. He can’t live with what he says afterward.',
   },
   cells:{
@@ -49,11 +49,11 @@ export const script = {
     goal:'Defeat the two jailers, collect their keys and reach the north door.',
     tip:'Dodge the chain or slip inside the bell’s ring. Each miss recharges Thorn Rain. Cast it on the exposed jailer to break his guard.',
     shots:[
-      'Fen wakes to water against his cheek. A scrap of his green cloak hangs from a crack overhead. A hand reaches through the bars.',
+      'Fen wakes behind bars with his cheek in the water. Someone has cut his irons. A hand reaches down to help him up.',
       'At the north door, Fen’s hands shake so badly the keys rattle against the lock. The hand that reached through the bars steadies his.',
       'Two keys turn. Three taps come from the pipes beyond the door. This time Fen taps back. The answering noise is almost deafening.',
     ],
-    speaker:'Fen',line:'How many of you are down here?',
+    speaker:'Fen',line:'I hear you. Keep knocking. I’ll find you.',
     turn:'On the wall, a number made him feel safe. Below it, he is afraid of the answer.',
   },
   kiln:{
@@ -63,9 +63,9 @@ export const script = {
     shots:[
       'Heat rolls out of the old mint. Fen remembers coming here as a boy to watch them stamp little boats on the ferry tokens.',
       'The vents spit fire. Below the roar, someone is feeding whole sacks of tokens into the furnace.',
-      'Fen rakes a half-melted boat from the ash. One was issued for every prisoner who should have been on those wagons. He fills his pockets until the seams give.',
+      'Fen turns over a half-melted token. A name is stamped into the brass. Rill, the sister Bess asked him to find.',
     ],
-    speaker:'Fen',line:'They had seats.',
+    speaker:'Fen',line:'She paid her way out.',
     turn:'He wants a reason to blame someone else. He finds one. The sound in the pipes follows him anyway.',
   },
   crypt:{
@@ -75,10 +75,10 @@ export const script = {
     shots:[
       'Small paper boats drift between the stone tombs. Each carries a light. More appear whenever Fen looks away.',
       'The Drowned rise in empty armor. Fen fights waist-deep until the last helmet sinks. The little boats are still coming.',
-      'He unfolds one. It is a request for passage, signed by a woman in the lower ward. On the back she has drawn the view from her window.',
+      'Fen unfolds one. “Bess, I can hear the wheels overhead.” It’s signed Rill. He dries the paper against his chest.',
     ],
-    speaker:'Fen',line:'That’s the pear tree outside my house.',
-    turn:'He pictured strangers behind the door. One of them has looked at the same tree every morning of his life.',
+    speaker:'Fen',line:'Her sister was right under us.',
+    turn:'He pictured strangers behind the door. One of them knew the sound of her sister’s wagon.',
   },
   sluice:{
     title:'The Chain House',place:'Midnight · The lower ward',art:['chains',0],
@@ -86,10 +86,10 @@ export const script = {
     tip:'Stay inside a ring for three seconds. Keep a ward or a healing item ready for the final rush.',
     shots:[
       'Behind the three great locks, people stand on benches to keep their feet above the water. Someone recognizes the ranger from the gate.',
-      'As Fen turns the last wheel, a woman with a white streak in her hair thanks him for coming back. For one breath he lets her believe he came on purpose.',
-      'He kneels so she can hear him over the chains. He tells her he heard the knocking, dropped the gate and said the cells were empty. She asks him to hold the wheel while she gets her sister.',
+      'Rill thanks Fen for coming back. For one breath he lets her believe he came on purpose.',
+      'He tells her he heard the knocks and lied to Bess. Rill heard every word through the grate. She puts his hands back on the wheel and goes to get a man with one leg.',
     ],
-    speaker:'Woman at the lock',line:'You can tell me the rest when I have both hands free.',
+    speaker:'Rill',line:'Hold the wheel, ranger.',
     turn:'He risks losing their trust while he still needs their help. She gives him a job. Forgiveness can wait.',
   },
   choir:{
@@ -99,7 +99,7 @@ export const script = {
     shots:[
       'Above the ward, bronze bells sound the evacuation order on a loop. Every stairwell echoes with Fen’s own words. All clear.',
       'The keepers of the bells sing the order back to him. Fen has to get close enough to feel his teeth shake before he can silence each one.',
-      'He tears a strip from his green cloak and binds the clapper. In the sudden quiet he can hear a woman counting the feet on the stairs, two at a time.',
+      'He tears a strip from his green cloak and binds the clapper. In the silence Rill hears the tide turn. Her ship is moored beneath the city.',
     ],
     speaker:'Fen',line:'I thought they’d stop when I told the truth.',
     turn:'He discovers how far his words have traveled. Admitting the lie was only the beginning of undoing it.',
@@ -111,9 +111,9 @@ export const script = {
     shots:[
       'A narrow bridge spans the drowned foundations. The prisoners have to cross in single file. The first daylight in hours touches the other end.',
       'Three times the Drowned cut the line. Three times Fen turns around. With every crossing the bolts come farther out of the stone.',
-      'He reaches the far side last. The woman from the lock is there with her sister, holding a rope tied to the rail with a strip of green.',
+      'Fen reaches the far side last. Rill holds out a rope from her ship. It’s still moored beneath the city.',
     ],
-    speaker:'Woman at the lock',line:'You’re allowed to take my hand, ranger.',
+    speaker:'Rill',line:'You’re allowed to take my hand, ranger.',
     turn:'He is trying to make the debt come out even. Accepting help makes that impossible.',
   },
   warden:{
@@ -123,21 +123,21 @@ export const script = {
     shots:[
       'The Gaoler waits below the River Gate. Behind his gilded iron mask is the voice Fen heard giving orders on the wall. He holds up one key. One man may leave.',
       'The bell strikes. In the ringing Fen hears the wagon driver asking again if the cells are empty. He says no. He has to keep saying it with every blow.',
-      'The mask cracks. Fen takes the key and climbs to the door. The lock is on the other side. Above him he can hear a ferry casting off.',
+      'The mask cracks. Fen takes the key and climbs to the door. The lock only turns from the quay. A mooring rope creaks overhead.',
     ],
     speaker:'Fen',line:'There are people down here. Please.',
     turn:'He could try to get himself out. Instead he puts everyone’s life, including his own, in the hands of someone on the other side.',
   },
   dawn:{
-    title:'The Answer',place:'Highmere · Daybreak',art:['door',1],
+    title:'The Answer',place:'The copper coast · Orosythos',art:['voyage',0],
     goal:'The escape is complete. A new run begins in the cells with another companion.',
     shots:[
-      'Fen slides the key under the door and knocks three times. The sound of the ferry gets smaller. For a long while he keeps his palm against the cold iron.',
-      'Three knocks come back. The last wagon driver has turned the ferry around. She unties Fen’s green ribbon from the wheel. Together they lift the gate.',
-      'By sunrise the city has fallen. On the far bank the driver asks Fen for the names of everyone who crossed. He pulls up a stool beside her and starts with the people he left out.',
+      'Bess answers. She’s stolen her sister’s pirate ship, the Magpie. By dawn the sixty-three and the freed prisoners are at sea.',
+      'The prison fleet catches them off Orosythos. The longboat holds eight. Fen asks Rill to run her ship onto the reef. She puts his hands on the wheel.',
+      'The Magpie breaks apart. Everyone makes it ashore. Then three knocks come from a stone door in the jungle.',
     ],
-    speaker:'Last wagon driver',line:'You said nobody was left. I thought I’d better look.',
-    turn:'The mercy that saves him is someone doubting his word. Now he can sit beside her and begin earning it back.',
+    speaker:'Fen',line:'I hear you.',
+    turn:'At the gate he chose who to leave behind. At the reef he asks Rill to give up her home for a chance to save everyone. She takes the risk with him.',
   },
 };
 
@@ -147,10 +147,10 @@ export const arc = [
   ['cells',1,'Dependence','He needs someone who was behind the door to help him stand.'],
   ['sluice',2,'Honesty','He admits what he did before he can be sure anyone will stay.'],
   ['warden',0,'Refusal','He hears the same order again. This time he says who is still below.'],
-  ['dawn',2,'Repair','He sits down to do the long, ordinary work of finding every name.'],
+  ['dawn',2,'Repair','Offered eight seats, Fen finds another way. The cost is Rill’s ship.'],
 ];
 
 export function frame(key,i) {
   const [plate,row]=key==='friends'?['door',2]:script[key].art;
-  return {file:'assets/crown/'+plate+'.webp', x:50*i, y:50*row};
+  return {file:'assets/crown/'+plate+'.webp', x:50*i, y:50*row, size:key==='dawn'?'306% 102%':'306% 306%'};
 }

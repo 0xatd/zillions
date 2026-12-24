@@ -553,5 +553,5 @@ export function delveTick(g,dt) {
     g.exit.open=true;
   }
   mark(g,g.exit,'Reach the exit','Walk through the open gate to escape.', 'Gate open');
-  if (h.hp && dist(h,g.exit)<=g.exit.r) finish(g,'won',g.room==='warden' ? 'The last door stands open.' : 'The passage is clear.');
+  if (h.hp && dist(h,g.exit)<=g.exit.r) finish(g,'won',g.room==='warden' ? 'You reach the last door.' : 'The passage is clear.');
 }
