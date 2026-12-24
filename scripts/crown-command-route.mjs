@@ -15,7 +15,8 @@ if (shots) await mkdir(shots,{recursive:true});
 async function finishSiege() {
   const {newRun,missionSetup,record,proceed,library}=await import('/src/crown/journey.js');
   const {createBattle,advance,order,getPrice}=await import('/src/crown/sim.js');
-  const run=newRun(2), game=createBattle(...missionSetup(run)), hero=game.hero;
+  const shelf=library(()=>window.localStorage);
+  const run=shelf.load(1) || newRun(2), game=createBattle(...missionSetup(run)), hero=game.hero;
   const buy=['thorn','boots','talon','brooch','blood','amber','comet','oak','oath'];
   const distance=u=>Math.hypot(u.x-hero.x,u.z-hero.z);
   while (!game.outcome && game.time<300) {
@@ -30,7 +31,6 @@ async function finishSiege() {
     advance(game,1.5);
   }
   if (game.outcome!=='won') throw Error('Siege was lost before the dungeon. '+game.reason);
-  const shelf=library(()=>window.localStorage);
   const next=proceed(record(run,game));
   shelf.save(1,next);
   return game.stats.saved;

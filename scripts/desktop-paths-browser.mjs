@@ -64,12 +64,15 @@ try {
   await press('Enter');
   await p.waitForSelector('.cover');
   assert.equal(await p.innerText('h1'),'The River Gate');
-  assert.match(await p.innerText('.lead'),/63 people/);
-  assert.equal(await p.locator('.markers i.now').count(),1);
+  assert.match(await p.innerText('.exchange'),/sister’s seat/);
+  await fits('[data-do=opening]');
   await shot('river');
   await click('[data-do=map]');
   assert.equal(await p.locator('.itinerary li').count(),6);
-  assert.equal(await p.locator('.itinerary ol small').count(),3);
+  assert.equal(await p.locator('.itinerary li button:disabled').count(),5);
+  assert.equal(await p.locator('.itinerary li.ahead').filter({hasText:'????'}).count(),5);
+  assert.equal(await p.locator('a[href^="storyboard"]').count(),0);
+  assert.doesNotMatch(await p.innerText('.itinerary'),/The Lockup|The Chain House|Gaoler/);
   assert.match(await p.innerText('li.current'),/River Gate/);
   await shot('journey');
   await press('Escape');
@@ -101,6 +104,9 @@ try {
   assert.match(await p.innerText('#a-synopsis'),/jailers/);
   await shot('resume');
   await press('Enter');
+  await p.waitForSelector('.itinerary');
+  assert.equal(await p.locator('li.ahead').count(),4);
+  await press('Enter');
   await p.waitForSelector('.brief');
   assert.equal(await p.innerText('h1'),'The Lockup');
   await shot('lockup');
@@ -114,7 +120,10 @@ try {
   await p.waitForSelector('.cover');
   await click('.back');
   await p.waitForSelector('#a-story');
-  assert.match(await p.innerText('#a-story'),/Begin campaign/);
+  assert.match(await p.innerText('#a-story'),/Continue campaign[\s\S]*The River Gate/);
+  await click('#a-story');
+  await p.waitForSelector('.itinerary');
+  assert.equal(await p.locator('li.ahead').count(),5);
   assert.deepEqual(errors,[]);
   console.log('Desktop title, secondary navigation, keyboard siege, campaign map, return and save slots passed.');
 } finally {

@@ -25,10 +25,11 @@ async function capture(page, hold) {
 async function prepareLockup() {
   const { newRun, library, missionSetup, record, proceed } = await import('/src/crown/journey.js');
   const { createBattle } = await import('/src/crown/sim.js');
-  const run = newRun(0);
+  const shelf = library(() => localStorage);
+  const run = shelf.load(1) || newRun(0);
   const siege = createBattle(...missionSetup(run));
   siege.outcome = 'won';
-  library(() => localStorage).save(1, proceed(record(run, siege)));
+  shelf.save(1, proceed(record(run, siege)));
 }
 
 async function reviewSheet([hold, delve]) {

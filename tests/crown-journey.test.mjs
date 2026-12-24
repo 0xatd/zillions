@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { companions, script, paths, frame } from '../src/crown/chronicle.js';
-import { activeRoom, library, newRun, missionSetup, offers, proceed, readJourney, record, stage } from '../src/crown/journey.js';
+import { activeRoom, library, newRun, missionSetup, offers, proceed, readJourney, record, replayMission, stage } from '../src/crown/journey.js';
 import { createBattle, order } from '../src/crown/sim.js';
 
 const roundTrip = j=>readJourney(JSON.parse(JSON.stringify(j)));
@@ -22,7 +22,10 @@ test('every companion and both forks survive a reload at each transition',()=>{
     let j=newRun(seed);
     assert.equal(j.companion,Object.keys(companions)[seed%3]);
     const plan=['gate','cells',a,'sluice',b,'warden'];
+    const starts=[];
     for(const [i,key] of plan.entries()) {
+      assert.equal(replayMission(j,i),null);
+      starts.push(missionSetup(j));
       assert.equal(stage(j),i?'brief':'cover');
       assert.equal(activeRoom(j),key);
       const fight=createBattle(...missionSetup(j));
@@ -41,6 +44,7 @@ test('every companion and both forks survive a reload at each transition',()=>{
       }
       j=win(j);
       assert.deepEqual(roundTrip(j),j);
+      assert.deepEqual(missionSetup(replayMission(roundTrip(j),i)),starts[i]);
       assert.equal(stage(j),'result');
       assert.equal(missionSetup(j),null);
       j=proceed(j);
@@ -61,6 +65,11 @@ test('every companion and both forks survive a reload at each transition',()=>{
     }
     assert.equal(stage(j),'end');
     assert.equal(j.escapes,1);
+    const camp=roundTrip(proceed(j,'land'));
+    camp.carry={items:['boots'],gold:600,level:8,xp:42};
+    for (const [i,start] of starts.entries()) {
+      assert.deepEqual(missionSetup(replayMission(camp,i)),start);
+    }
     assert.equal(new Set(j.powers).size,4);
     const next=newRun(99,j);
     assert.notEqual(next.companion,j.companion);
@@ -68,7 +77,28 @@ test('every companion and both forks survive a reload at each transition',()=>{
     assert.equal(next.carry,null);
     assert.deepEqual(next.powers,[]);
     assert.deepEqual(roundTrip(next),next);
+    const cells=replayMission(roundTrip(win(next)),1);
+    assert.deepEqual(createBattle(...missionSetup(cells)).hero.items,[]);
   }
+});
+
+test('replays accept only cleared slots, isolate the pack and sanitize old saves',()=>{
+  const j=win(proceed(win(newRun(81))));
+  for (const key of [null,'0',-1,1.1,2,NaN,Infinity]) assert.equal(replayMission(j,key),null);
+  j.gift='chain';
+  const original=structuredClone(j);
+  const replay=replayMission(j,1);
+  replay.carry.items.pop();
+  replay.level='Veteran';
+  assert.equal(replay.gift,undefined);
+  assert.deepEqual(j,original);
+  delete j.records[1].entry;
+  j.carry.items=['boots'];
+  assert.deepEqual(replayMission(roundTrip(j),1).carry,{items:['boots']});
+  j.records[1].entry={items:['boots','<img>','boots','ward'],level:8,gold:99};
+  assert.deepEqual(replayMission(roundTrip(j),1).carry,{items:['boots','ward']});
+  j.records[1].entry={items:42};
+  assert.deepEqual(replayMission(roundTrip(j),1).carry,{items:['boots']});
 });
 
 test('the pack at victory survives saving, changing slots, defeat and retry without duplicating recipes',()=>{

@@ -24,9 +24,11 @@ function checkpoint(stop) {
 
 const server=await startReviewServer();
 const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,
-  args:['--no-sandbox','--ignore-gpu-blocklist','--use-angle=gl']});
+  args:process.env.CI ? ['--use-angle=swiftshader','--enable-unsafe-swiftshader']
+    : ['--no-sandbox','--ignore-gpu-blocklist','--use-angle=gl']});
 try {
   const p=await browser.newPage({viewport:{width:1366,height:768},reducedMotion:'reduce'});
+  p.setDefaultTimeout(75000);
   const errors=[];
   await p.addInitScript(()=>{
     const start=AudioBufferSourceNode.prototype.start;
@@ -43,6 +45,14 @@ try {
     if(m.type()==='error' && /Shader Error|VALIDATE_STATUS|GL_INVALID/.test(m.text()))errors.push(m.text());
   });
   await p.route('**/*',route=>new URL(route.request().url()).origin===server.url?route.continue():route.abort());
+  // Expose only this temporary browser's real simulation so we can exercise
+  // both endings without playing through each room a second time.
+  await p.route(server.url+'/src/crown/sim.js',route=>route.fulfill({
+    contentType:'text/javascript',
+    body:`export * from './sim.js?original';
+      import {createBattle as create} from './sim.js?original';
+      export function createBattle(...args) {return window.fight=create(...args);}`,
+  }));
   const action=key=>p.locator('[data-do="'+key+'"]:visible').first().click();
   async function load(n) {
     await p.evaluate(([k,v])=>localStorage.setItem(k+':1',JSON.stringify(v)),[bookKey,checkpoint(n)]);
@@ -64,7 +74,7 @@ try {
   await p.mouse.move(2,2);
   const ink=await color();
   await enter.hover();
-  assert.equal(await color(),ink,'gold button keeps its dark lettering on hover');
+  assert.equal(await color(),ink,'the primary action keeps its lettering on hover');
   await action('map');
   await action('opening');
   await p.waitForFunction(()=>document.querySelector('.story-film canvas')?.width>500);
@@ -126,6 +136,27 @@ try {
   await action('slot-1');
   const draft=await p.locator('.decision').allTextContents();
   assert.equal(draft.length,3);
+  const saved=()=>p.evaluate(k=>localStorage.getItem(k+':1'),bookKey);
+  const pending=await saved();
+  await action('map');
+  assert.equal(await p.locator('.ahead button:disabled').count(),4);
+  await action('replay-1');
+  await p.selectOption('#challenge','Veteran');
+  await action('start');
+  await p.waitForSelector('.rc-ally');
+  assert.equal(await p.evaluate(()=>window.fight.room),'cells');
+  await p.evaluate(()=>Object.assign(window.fight,{outcome:'lost',reason:'Out of time'}));
+  await p.waitForSelector('.replay');
+  assert.equal(await p.inputValue('#challenge'),'Veteran');
+  await action('start');
+  await p.waitForSelector('.rc-ally');
+  await p.evaluate(()=>{window.fight.outcome='won';});
+  await p.waitForSelector('.replay');
+  assert.match(await p.innerText('.replay'),/Mission cleared/);
+  await action('map');
+  await action('home');
+  assert.equal(await saved(),pending);
+  assert.deepEqual(await p.locator('.decision').allTextContents(),draft);
   await p.reload();
   assert.deepEqual(await p.locator('.decision').allTextContents(),draft);
   await p.locator('.decision').first().click();
@@ -139,9 +170,13 @@ try {
   assert.equal(await p.innerText('h1'),'The Cinder Vault');
   await load(6);
   await action('map');
-  const saved=()=>p.evaluate(k=>localStorage.getItem(k+':1'),bookKey);
   const before=await saved();
   assert.equal(await p.locator('[data-do^="film-"]').count(),6);
+  assert.equal(await p.locator('[data-do^="replay-"]').count(),6);
+  await action('replay-5');
+  assert.equal(await p.innerText('h1'),'The Last Door');
+  await p.keyboard.press('Escape');
+  assert.equal(await saved(),before);
   await action('film-sluice');
   assert.match(await p.textContent('.dialogue'),/letter/);
   await p.click('.story-film .cut');
@@ -184,6 +219,16 @@ try {
   await leave();
   await action('map');
   assert.match(await p.innerText('li.current'),/Orosythos/i);
+  const atCamp=await saved();
+  await action('replay-0');
+  await action('start');
+  await p.click('.rc-intro button');
+  await p.click('.rc-pause');
+  await p.click('[data-option="exit"]');
+  await p.click('[data-option="confirm"]');
+  await p.waitForSelector('.itinerary');
+  assert.equal(await saved(),atCamp);
+  assert.equal(await p.locator('#battle canvas').count(),0);
   await load(6);
   for(let i=0;i<3;i++) await action('knock');
   await action('take');
@@ -207,7 +252,7 @@ try {
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
   }
   assert.deepEqual(errors,[]);
-  console.log('Title, siege, shop, dungeon, saved choices, final signal and book passed.');
+  console.log('Title, siege, shop, dungeon, replays, saved choices, final signal and book passed.');
 } finally {
   await browser.close();
   await server.close();

@@ -81,6 +81,25 @@ export function missionSetup(j,job) {
 function report(g) {
   return {kills:g.stats.kills,deaths:g.stats.deaths,gold:g.stats.gold,time:Math.ceil(g.time)};
 }
+function pack(c,index) {
+  if(!Array.isArray(c?.items)) return null;
+  const carry={items:savedItems(c.items)};
+  if(index>=2) Object.assign(carry,{gold:score(c.gold),xp:score(c.xp),level:score(c.level,8)||1});
+  return carry;
+}
+// Rebuild a single room at its entrance. Old records predate entry packs,
+// so only those rooms borrow the current loadout. Never copy camp or a
+// pending decision into the replay.
+export function replayMission(j,index) {
+  if(!Number.isInteger(index) || index<0 || index>=j.records.length) return null;
+  const entry=j.records[index].entry;
+  const replay={...newRun(j.seed),companion:j.companion,level:j.level,
+    route:j.route.slice(0,index+1),records:j.records.slice(0,index),
+    powers:j.powers.slice(0,Math.max(0,index-1)),
+    carry:index?pack(entry ?? j.carry,index):null};
+  if(index>=2 && j.gift) replay.gift=j.gift;
+  return replay;
+}
 export function record(j,g) {
   if(g.outcome!=='won') return j;
   if(j.camp) {
@@ -93,7 +112,9 @@ export function record(j,g) {
   }
   if(!missionSetup(j) || g.mission.room!==activeRoom(j)) return j;
   const {level,items,xp,gold}=g.hero;
-  const next={...j,after:true,records:[...j.records,report(g)]};
+  const cleared=report(g);
+  if(j.records.length) cleared.entry=pack(j.carry,j.records.length) || {items:[]};
+  const next={...j,after:true,records:[...j.records,cleared]};
   // The escape has its own level and purse. Fen keeps his pack at the gate.
   next.carry={items:savedItems(items)};
   if(j.records.length) Object.assign(next.carry,{level,xp,gold});
@@ -119,9 +140,12 @@ export function readJourney(value) {
   if (!value.route.every((key,i)=>paths[i]?.includes(key))) return null;
   j.route=[...value.route];
   if(n>=2 && typeof value.gift==='string' && Object.hasOwn(KEY_GIFTS,value.gift)) j.gift=value.gift;
-  for (const r of value.records) {
+  for (const [index,r] of value.records.entries()) {
     if (!r || typeof r!=='object') return null;
-    j.records.push({kills:score(r.kills),deaths:score(r.deaths),time:score(r.time),gold:score(r.gold)});
+    const result={kills:score(r.kills),deaths:score(r.deaths),time:score(r.time),gold:score(r.gold)};
+    const entry=index && pack(r.entry,index);
+    if(entry) result.entry=entry;
+    j.records.push(result);
   }
   j.after=n>0 && value.after===true;
   const count=Math.min(4,Math.max(0,n-1));
@@ -133,9 +157,8 @@ export function readJourney(value) {
   // Older gate checkpoints and a fresh New escape have no saved pack.
   const c=value.carry;
   if(n>=2 || (n===1 && c!=null)) {
-    if(!Array.isArray(c?.items)) return null;
-    j.carry={items:savedItems(c.items)};
-    if(n>=2) Object.assign(j.carry,{gold:score(c.gold),xp:score(c.xp),level:score(c.level,8)||1});
+    j.carry=pack(c,n);
+    if(!j.carry) return null;
   }
   if(n===paths.length && !j.after) {
     const camp=readCamp(value.camp);

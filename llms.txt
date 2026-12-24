@@ -8,7 +8,7 @@ Default branch: main
 ## Read first
 
 - AGENTS.md: hard rules, workflow, and code map
-- src/crown/film.js and film-script.js own the solo cinematics and route-aware replay. Keep story recaps in chronicle.js consistent with those scenes.
+- src/crown/chapters.js masks future missions. journey.js rebuilds cleared rooms for replay. campaign.js keeps replays separate from the active save.
 - src/captains/highmere-*.js: shared character art for Fen, Pell, Nix and Vesper across the Hall and campaign. Preserve their distinct mode-specific moves.
 - docs/art-direction.md: current visual anchors across Zillions. Compare real gameplay and silhouettes with node scripts/crown-style-review.mjs before shipping art.
 - docs/product-contract.md: product boundaries and shipped behavior

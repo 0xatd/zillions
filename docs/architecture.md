@@ -55,7 +55,13 @@ match. The browser owns the solo simulation and checkpoints.
   check protects later progress in a second tab. Room wins and choices save
   immediately. Reloading during combat restarts the room. River Gate saves
   the six item slots alone. Later checkpoints also save XP, level and gold.
-  Older gate saves with no pack remain playable.
+  Each cleared room after the gate also records its entry pack. Mission
+  replays rebuild the route and upgrades up to entry. Older records borrow
+  the current pack. The gate always starts empty.
+- The title links a returning slot to `crown.html#missions`. `chapters.js`
+  hides future rooms until the player resolves the preceding story and gift.
+  `campaign.js` keeps the replay in memory and bypasses checkpoint writes
+  on difficulty changes, retries and battle outcomes.
 - `river.js` defines River Gate's grid, banks and decks for navigation,
   rendering and the minimap. `command-field.js` and `scene-target.js`
   share camera recovery and visible unit targeting with The Underkeep.

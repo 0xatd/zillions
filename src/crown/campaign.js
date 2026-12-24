@@ -8,106 +8,127 @@ import { doorKnock } from './command-audio.js';
 import { script, companions, paths, frame } from './chronicle.js';
 import { ITEMS, KEY_GIFTS, POWERS } from './sim-gear.js';
 import { emblem, equipment, portrait } from './command-art.js';
-import { library, newRun, activeRoom, stage, proceed, offers, difficulties, missionSetup, record } from './journey.js';
+import { library, newRun, activeRoom, stage, proceed, offers, difficulties, missionSetup, record, replayMission } from './journey.js';
 
 const root=document.getElementById('chronicle');
 const arena=document.getElementById('battle');
+const travel=document.getElementById('travel');
 const shelf=library(()=>window.localStorage);
 const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
 let slot=shelf.active();
 let journey=shelf.load(slot) || newRun(seed());
-let fighting=false,job;
+let fighting=false,job,replay;
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 
 const num=n=>String(n).padStart(2,'0');
 const clock=s=>Math.floor(s/60)+':'+num(s%60);
 const btn=(action,label,style='')=>`<button type="button" data-do="${action}" class="${style}">${label}</button>`;
-const next=(action,label)=>btn(action,label+' <i>›</i>','primary');
+const next=(action,label)=>btn(action,label,'primary');
 const ally=()=>companions[journey.companion];
 const depth=()=>journey.records.length;
 
 function panel(key,i) {
   const {file,grid,x,y,size}=frame(key,i);
-  return `<div class="painting" style="${grid===2?'aspect-ratio:16/9;':''}background-image:url(${file});background-size:${size};background-position:${1+.98*x}% ${1+.98*y}%"></div>`;
+  return `<div class="painting" data-art="${key}" style="${grid===2?'aspect-ratio:16/9;':''}background-image:url(${file});background-size:${size};background-position:${1+.98*x}% ${1+.98*y}%"></div>`;
 }
 function quote(speaker,line) {
   return `<blockquote>“${line}”<cite>${speaker}</cite></blockquote>`;
 }
 function page(name,html) {
-  root.hidden=false;
-  root.className=name;
-  root.innerHTML=`<nav aria-label="Fen’s story">
-    <a href="./" class="back"><i>‹</i> Main menu</a>
-    <div class="nav-path">${name==='itinerary'||name==='saves'?btn('home','Back to story'):routeButton()}</div>
-    ${btn('saves','Saves · '+slot)}
-    ${['itinerary','end'].includes(name)?'<a href="storyboard.html#cover" title="Includes the ending">Storyboard <span>· spoilers ↗</span></a>':''}
-    </nav>
-    ${shelf.saved?'':'<div class="warning" role="alert">Browser storage unavailable. Progress lasts until you close or reload this page.</div>'}
-    <section>${html}</section>`;
-  const h=root.querySelector('h1');
-  document.title=h.textContent+' · Zillions';
-  h.tabIndex=-1;
-  h.focus({preventScroll:true});
-  window.scrollTo(0,0);
+  const book=(journey.escapes || depth()===paths.length) && ['itinerary','end'].includes(name);
+  const nav=name==='itinerary'?'':btn('map','Campaign map');
+  function render() {
+    root.className=name;
+    root.classList.toggle('from-field',root.hidden);
+    root.hidden=false;
+    root.innerHTML=`${shelf.saved?'':'<div class="warning" role="alert">Browser storage unavailable. Progress lasts until you close or reload this page.</div>'}
+      <section>${html}</section>
+      <nav aria-label="Fen’s story">
+        ${nav}
+        ${name==='saves'?'':btn('saves','Saves')}
+        ${book?'<a href="storyboard.html#cover">Storyboard</a>':''}
+        <a href="./" class="back">Main menu</a>
+      </nav>`;
+    const h=root.querySelector('h1');
+    document.title=h.textContent+' · Zillions';
+    h.tabIndex=-1;
+    h.focus({preventScroll:true});
+    window.scrollTo(0,0);
+  }
+  if(!root.className || root.hidden || !document.startViewTransition || reducedMotion.matches) return render();
+  // Keep the outgoing illustration in view while the next page comes in.
+  root.inert=true;
+  document.startViewTransition(()=>{root.inert=false;render();});
 }
 function levelPicker() {
   return `<label class="level">Difficulty <select id="challenge">${Object.keys(difficulties).map(level=>
-    `<option${level===journey.level?' selected':''}>${level}</option>`).join('')}</select></label>`;
-}
-function routeButton() {
-  if(journey.camp)return btn('map','Campaign map · Night '+(night(journey)+1),'route-button');
-  const {index,cleared}=campaignPosition(journey);
-  const dots=paths.map((_,i)=>`<i class="${i<cleared?'done':i===index?'now':''}"></i>`).join('');
-  return `<button type="button" class="route-button" data-do="map">Campaign map
-    <span class="markers" aria-hidden="true">${dots}</span>
-    <span>Mission ${index+1} of ${paths.length}</span></button>`;
+    `<option${level===(replay || journey).level?' selected':''}>${level}</option>`).join('')}</select></label>`;
 }
 
 function campaignMap() {
+  replay=null;
   const {index,cleared,title,phase}=campaignPosition(journey);
   const stops=campaignStops(journey);
   const room=journey.camp?'coast':phase==='end'?'dawn':stops[index].room || journey.route[index-1];
-  const labels={path:'Choose your passage',power:'Choose your gift',result:'Read the aftermath',end:'Make landfall',camp:'Return to camp'};
+  const labels={power:'Choose a gift',result:'Continue the story',end:'Make landfall'};
   const steps=stops.map((stop,i)=>{
-    const opening=stop.current && (phase==='cover'||phase==='brief');
-    const state=stop.current&&!journey.camp?'current':stop.cleared?'past':'ahead';
-    return `<li class="${state}"${stop.current&&!journey.camp?' aria-current="step"':''}>
-      ${stop.chapter<0?'':`<small>${chapterName(stop.chapter)}</small>`}
-      <div><span>${stop.cleared?'✓':num(i+1)}</span>
-      <div><strong>${stop.name}</strong>
-        <p>${stop.cleared?`Cleared · ${clock(journey.records[i].time)}`:stop.goal}</p>
-      </div>${stop.cleared?btn('film-'+stop.room,'▶ Scenes','film-link'):opening?btn('opening','▶ Opening','film-link'):''}</div></li>`;
+    const name=`<span>${num(i+1)}</span>${stop.name}`;
+    if(stop.locked) return `<li class="ahead"><button disabled>${name}</button></li>`;
+    if(stop.cleared) return `<li class="past">
+      ${btn('replay-'+i,name+'<em>Replay</em>')}
+      <button type="button" data-do="film-${stop.room}" class="film-link" aria-label="Scenes from ${stop.name}">Scenes</button></li>`;
+    return `<li class="current" aria-current="step">
+      ${btn('home',name+'<em>'+(phase==='cover'?'Start':'Continue')+'</em>','primary')}
+      ${stop.room?btn('opening','Opening','film-link'):''}</li>`;
   }).join('');
-  const coast=journey.camp?`<li class="current" aria-current="step"><small>Orosythos · ${night(journey)} nights survived</small>
-    <div><span>IV</span><div><strong>${title}</strong>
-    <p>${journey.camp.houses.map(k=>works[k][0]).join(' · ')||'Build the first shelter.'}</p></div>
-    ${btn('coast','▶ Scenes','film-link')}</div></li>`:'';
-  page('itinerary',`<div class="art">
-    <small>The Last Door &nbsp; / &nbsp; ${cleared} of ${paths.length} missions complete</small>
-    <h1>${title}</h1>
-    ${panel(room,journey.camp?season(journey):phase==='result'?2:0)}
-    <div class="actions">${next('home',labels[phase] || 'Back to briefing')}
-      ${cleared?btn('story','▶ Story so far','minor'):''}
-      ${journey.camp||phase==='end'?btn('film-dawn','▶ The Magpie','film-link'):''}</div>
-  </div><ol aria-label="Campaign missions">${steps}${coast}</ol>`);
+  const coast=journey.camp?`<li class="current" aria-current="step">
+    ${btn('home','Orosythos <em>Night '+(night(journey)+1)+'</em>','primary')}
+    ${btn('coast','Scenes','film-link')}</li>`:'';
+  page('itinerary',`${panel(room,journey.camp?season(journey):phase==='result'?2:0)}
+    <div class="menu">
+      <small>${cleared} of ${paths.length} cleared</small><h1>Highmere</h1>
+      <ol aria-label="Campaign missions">${steps}${coast}</ol>
+      ${labels[phase]?next('home',labels[phase]):''}
+      <div class="extras">
+        ${cleared?btn('story','Story so far','film-link'):''}
+        ${journey.camp||phase==='end'?btn('film-dawn','The Magpie','film-link'):''}
+        ${journey.camp?`<span>${title}</span>`:''}
+      </div>
+    </div>`);
 }
 
 function cover() {
-  page('cover',`<div class="art">${panel('gate',0)}
-    <div class="caption"><small>Highmere &nbsp; / &nbsp; Dusk</small>
-      <p>Bess has one empty seat on the last wagon. Her sister Rill is in the cells below the gate. Three knocks on the grate mean she’s alive.</p>
-      ${quote('Fen','Keep a seat for her. I’ll go.')}
-    </div></div>
-    <div class="text">
-    <small>${chapterName(0)}</small>
-    <h1>The River Gate</h1>
-    <p class="lead">Nine wagons are still inside the city. Keep the gate standing until all 63 people cross the river.</p>
-    <div class="task"><strong>Hold for 4:30 &nbsp; · &nbsp; 11 waves</strong>
-      <p>Start at the center gate. Cast Thorn Rain on the first group, then move Fen to the lane under attack. Your guards return on their own.</p></div>
-    <div class="actions">${next('start','Begin the siege')}${levelPicker()}</div>
-    <p class="aside">Each victory saves your gear and progress in this browser.</p>
-  </div>`);
+  page('cover',`${panel('gate',0)}
+    <div class="menu">
+      <h1>The River Gate</h1>
+      <div class="exchange">
+        <b>Fen</b><span>You can take one more, Bess.</span>
+        <b>Bess</b><span>That’s my sister’s seat.</span>
+      </div>
+      <div class="actions">
+        <button type="button" class="primary" data-do="start" title="${script.gate.goal}">Defend the gate</button>
+        ${btn('opening','Watch opening','film-link')}
+        ${levelPicker()}
+      </div>
+    </div>`);
 }
 
+function replayPage(g) {
+  const key=activeRoom(replay),m=script[key],won=g?.outcome==='won';
+  const index=replay.records.length;
+  const summary=g?`${clock(Math.ceil(g.time))} · ${g.stats.kills} kills · ${g.stats.deaths} deaths`:m.goal;
+  page('replay',`<div class="art">${panel(key,g?won?2:1:0)}</div>
+    <div class="text"><small>Replay · Mission ${index+1} of ${paths.length}</small>
+      <h1>${m.title}</h1>
+      ${g?`<strong>${won?'Mission cleared':g.reason}</strong>`:''}
+      <p class="lead">${summary}</p>
+      <p>${g?won?'':m.tip:'Cleared in '+clock(journey.records[index].time)+'.'} Your campaign save stays unchanged.</p>
+      <div class="actions">
+        ${won?next('map','Back to missions'):next('start',g?'Try again':'Start replay')}
+        ${won?btn('start','Play again','minor'):levelPicker()}
+      </div>
+    </div>`);
+}
 
 function brief() {
   const key=activeRoom(journey),m=script[key],c=ally(),first=key==='cells';
@@ -176,11 +197,12 @@ function aftermath() {
   page('results',`<div class="art">${panel(key,2)}
       <div class="caption">${line}</div></div>
     <div class="text">
-      <small>${key==='gate'?'63 saved &nbsp; / &nbsp; Highmere falls':'Mission '+depth()+' &nbsp; / &nbsp; Cleared'}</small>
+      <small>${key==='gate'?m.title:'Mission '+depth()} · Cleared</small>
       <h1>${key==='gate'?'Three knocks':m.title}</h1>
-      <p class="lead">${m.shots[1]}</p><p>${m.shots[2]}</p>
+      ${key==='gate'?`<p class="lead">All nine wagons are across. Then Fen hears three knocks under the grate.</p>
+        <p>He drops the gate. The wall gives way beneath him.</p>`:`<p class="lead">${m.shots[1]}</p><p>${m.shots[2]}</p>`}
       <div class="score">
-        <strong>${clock(r.time)} &nbsp; · &nbsp; ${r.kills} kills &nbsp; · &nbsp; ${r.deaths} deaths</strong>
+        <strong>${key==='gate'?'63 people saved':clock(r.time)} &nbsp; · &nbsp; ${r.kills} kills &nbsp; · &nbsp; ${r.deaths} deaths</strong>
         <p>${r.gold} gold earned &nbsp; · &nbsp; ${shelf.saved?'Progress saved':'Room complete'}</p>
       </div>
       ${key==='cells' && journey.gift?`<p><strong>${KEY_GIFTS[journey.gift].name}</strong> · ${KEY_GIFTS[journey.gift].detail}</p>`:''}
@@ -281,9 +303,10 @@ function campLoss(g) {
 
 
 function saves() {
+  replay=null;
   const rows=[1,2,3].map(n=>{
     const j=n===slot?journey:shelf.load(n);
-    const label=j?.records.length ? campaignPosition(j).title : 'New story';
+    const label=j?.revision || j?.records.length ? campaignPosition(j).title : 'New story';
     const known=j?.records.length && !(j.after && j.records.length===1);
     const partner=known ? companions[j.companion].name+' · ' : '';
     return `<button type="button" class="${n===slot?'here':''}" data-do="slot-${n}"><em>${num(n)}</em>
@@ -295,27 +318,42 @@ function saves() {
     <div class="rows">${rows.join('')}</div>${btn('home','Back to story','minor')}</div>`);
 }
 function home() {
+  replay=null;
   const render={camp,cover,brief,power:upgrade,path:fork,result:aftermath,end};
   render[stage(journey)]();
 }
 
 async function battle() {
-  const setup=missionSetup(journey,job);
   if (fighting) return;
+  if(!replay && !journey.revision) {
+    const fresh=shelf.save(slot,journey);
+    const changed=fresh.records!==journey.records;
+    journey=fresh;
+    if(changed) return home();
+  }
+  const setup=missionSetup(replay || journey,job);
   if (!setup) return home();
   fighting=true;
-  root.className='travel';
-  root.innerHTML=`<div class="load" role="status">${panel(setup[0].room,season(journey))}
-    <div><small>Gathering your company</small>${setup[0].title}</div></div>`;
-  let scene,hud,raf;
+  // Keep the briefing painted through asset fetch, shader compilation
+  // and the first WebGL frame, including retries from the pause menu.
+  root.inert=true;
+  root.setAttribute('aria-busy','true');
+  travel.textContent=setup[0].objective;
+  travel.hidden=false;
+  let scene,hud,raf,hideBriefing;
   function clear() {
+    clearTimeout(hideBriefing);
+    root.hidden=true;
+    travel.hidden=true;
+    root.removeAttribute('aria-busy');
+    root.inert=false;
     fighting=false;
     cancelAnimationFrame(raf);
     hud?.dispose();
     scene?.dispose();
     arena.replaceChildren();
     arena.hidden=true;
-    root.hidden=false;
+    arena.className='';
   }
   function failed(error) {
     if (!fighting) return;
@@ -323,22 +361,22 @@ async function battle() {
     clear();
     page('saves',`<div class="text"><h1>Battle interrupted</h1>
       <p>Check your connection and WebGL support. Completed missions are safe.</p>
-      <div class="actions">${btn('start','Try again','primary')}${btn('home','Return','minor')}</div></div>`);
+      <div class="actions">${btn('start','Try again','primary')}${btn(replay?'map':'home','Return','minor')}</div></div>`);
   }
   try {
     const [sim,world,commands,paint]=await Promise.all([
       import('./sim.js'),import('./scene.js'),import('./command.js'),loadPaint(setup[0].kind,setup[0].room),
     ]);
     const g=sim.createBattle(...setup);
-    root.hidden=true;
+    arena.className='arriving';
     arena.innerHTML='<canvas id="battle-field" aria-label="Battlefield"></canvas><div id="battle-ui"></div>';
     arena.hidden=false;
     const canvas=arena.firstElementChild;
     scene=world.createScene(canvas,g,paint);
     canvas.addEventListener('webglcontextlost',()=>{if(canvas.isConnected) failed(Error('Lost WebGL context.'));},{once:true});
     hud=commands.mountBattle(arena.lastElementChild,g,scene,{
-      onExit(){clear();home();},
-      onRetry(){clear();battle();},
+      onExit(){clear();if(replay) campaignMap();else home();},
+      onRetry(){clear();root.hidden=false;battle();},
     });
     let prev=0,finish=null;
     function loop(now) {
@@ -348,17 +386,25 @@ async function battle() {
         if (!document.hidden) {
           if (!hud.paused && !g.outcome) sim.advance(g,dt);
           if (g.outcome && finish===null) {
-            if (g.outcome==='won') journey=shelf.save(slot,record(journey,g));
+            if (!replay && g.outcome==='won') journey=shelf.save(slot,record(journey,g));
             finish=now+1300;
+            arena.classList.add('departing');
           }
           if (finish!==null && now>=finish) {
             clear();
-            if (g.outcome==='won')home();
+            if (replay) replayPage(g);
+            else if (g.outcome==='won')home();
             else defeat(g);
             return;
           }
           scene.render(g,dt);
           hud.update(g,dt);
+          if(!travel.hidden) {
+            travel.hidden=true;
+            arena.classList.remove('arriving');
+            // Remove the illustration once the field has faded over it.
+            hideBriefing=setTimeout(()=>{root.hidden=true;},reducedMotion.matches?0:350);
+          }
         }
         raf=requestAnimationFrame(loop);
       } catch (error) {failed(error);}
@@ -368,8 +414,9 @@ async function battle() {
 }
 
 root.addEventListener('change',e=>{
-  if(e.target.id!=='challenge') return;
+  if(fighting || root.inert || e.target.id!=='challenge') return;
   const level=e.target.value;
+  if(replay) {replay.level=level;return;}
   const previous=journey;
   journey=shelf.save(slot,{...previous,level});
   // Another tab may have saved a later stage at the same difficulty.
@@ -377,12 +424,16 @@ root.addEventListener('change',e=>{
 });
 root.addEventListener('click',e=>{
   const button=e.target.closest('[data-do]');
-  if(!button || fighting || document.querySelector('.story-film')) return;
+  if(!button || root.inert || fighting || document.querySelector('.story-film')) return;
   const [key,arg]=button.dataset.do.split('-');
   switch(key) {
     case 'home':home();break;
     case 'saves':saves();break;
     case 'map':campaignMap();break;
+    case 'replay':
+      replay=replayMission(journey,Number(arg));
+      if(replay) replayPage();
+      break;
     case 'slot':
       if(slot!==+arg) {
         slot=+arg;
@@ -397,9 +448,10 @@ root.addEventListener('click',e=>{
     case 'build':job=arg;battle();break;
     case 'start':
     case 'retry':battle();break;
-    // A replay belongs to the campaign map and never starts or advances a battle.
-    case 'opening':watch(journey,[screenplay(activeRoom(journey),false,journey)]);break;
-    case 'coast':watch(journey,islandFilms(journey));break;
+    case 'opening':
+      if(['cover','brief'].includes(stage(journey))) watch(journey,[screenplay(activeRoom(journey),false,journey)]);
+      break;
+    case 'coast':if(journey.camp) watch(journey,islandFilms(journey));break;
     case 'story':{
       const keys=journey.route.slice(0,depth());
       if(stage(journey)==='end'||journey.camp)keys.push('dawn');
@@ -407,7 +459,11 @@ root.addEventListener('click',e=>{
       if(journey.camp)playlist.push(...islandFilms(journey));
       watch(journey,playlist);break;
     }
-    case 'film':watch(journey,scenes(journey,[arg]));break;
+    case 'film':
+      if(journey.route.slice(0,depth()).includes(arg) || (arg==='dawn' && ['end','camp'].includes(stage(journey)))) {
+        watch(journey,scenes(journey,[arg]));
+      }
+      break;
     case 'take':
       journey=shelf.save(slot,proceed(journey,arg));
       home();
@@ -419,16 +475,22 @@ root.addEventListener('click',e=>{
 });
 
 window.addEventListener('keydown',event=>{
-  if(fighting || document.querySelector('.story-film') || event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  if(fighting || root.inert || document.querySelector('.story-film') || event.defaultPrevented || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
   if(event.target.closest('select,input,textarea')) return;
-  if(event.key==='Escape' && root.matches('.saves,.itinerary')) {
+  if(event.key==='Escape' && replay) {
+    event.preventDefault();
+    campaignMap();
+  } else if(event.key==='Escape' && root.matches('.saves,.itinerary')) {
     event.preventDefault();
     home();
   } else if (event.key==='Enter' && !event.target.closest('button,a') && !root.matches('.end')) {
     // Choose a passage, gift or fresh save explicitly. Never let a
     // default Enter commit a choice on the player's behalf.
-    const action=root.querySelector('.actions .primary:enabled');
+    const action=root.querySelector('.primary:enabled');
     if (action) {event.preventDefault();action.click();}
   }
 });
-home();
+if(location.hash==='#missions') {
+  history.replaceState(null,'',location.pathname+location.search);
+  campaignMap();
+} else home();

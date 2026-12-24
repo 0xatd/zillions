@@ -18,8 +18,11 @@ Match history and hero titles stay on this device.
 opens the story every time a new save begins. A win saves the wagons even
 though Highmere falls. Fen wakes in prison with a companion who stays through
 the escape. Both routes rejoin for the prisoner rescue and the final door.
-Players can skip each scene or replay completed missions’ scenes on the
-campaign map. The escape ends with a voyage and shipwreck on Orosythos.
+The title returns players to the active save’s campaign map. Players can
+continue a pending choice, play a cleared mission or watch its scenes.
+Future missions stay locked behind **????** until the story reaches them.
+Mission replays never change the route, equipment, difficulty or camp.
+The escape ends with a voyage and shipwreck on Orosythos.
 The voyage is an epilogue. All six playable missions remain in Highmere.
 
 All six missions share Fen’s equipment and unused supplies. The Lockup starts

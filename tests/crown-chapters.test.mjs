@@ -2,10 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { paths, script } from '../src/crown/chronicle.js';
 import { newRun, proceed, record, missionSetup, stage, readJourney, offers } from '../src/crown/journey.js';
-import { campaignSynopsis, campaignStops, campaignPosition, campaignLabel, chapters } from '../src/crown/chapters.js';
+import { campaignSynopsis, campaignStops, campaignPosition, campaignLabel } from '../src/crown/chapters.js';
+
+function masked(j,first) {
+  for (const stop of campaignStops(j).slice(first)) assert.deepEqual(stop,{name:'????',locked:true});
+}
 
 test('the title, chapter map and actual mission agree before and after every door and fork',()=>{
   assert.deepEqual(campaignLabel(null),['Begin campaign','Solo · 6 missions']);
+  assert.deepEqual(campaignLabel(newRun(82)),['Continue campaign','Mission 1 · The River Gate']);
   for(const left of paths[2]) for(const right of paths[4]) {
     const plan=['gate','cells',left,'sluice',right,'warden'];
     let j=newRun(82);
@@ -17,7 +22,7 @@ test('the title, chapter map and actual mission agree before and after every doo
       assert.equal(steps.length,plan.length);
       assert.equal(steps.filter(s=>s.current).length,1);
       assert.equal(steps.filter(s=>s.cleared).length,i);
-      assert.equal(steps.filter(s=>s.chapter>=0).length,chapters.length);
+      masked(saved,i+1);
       assert.equal(steps.find(s=>s.current).name,m.title);
       assert.equal(steps[i].room,m.room);
       assert.equal(m.id,i+1);
@@ -33,13 +38,17 @@ test('the title, chapter map and actual mission agree before and after every doo
       assert.equal(campaignPosition(j).title,script[key].title);
       assert.equal(campaignPosition(j).index,i);
       assert.equal(campaignStops(j)[i].cleared,true);
+      masked(j,i+1);
       j=proceed(j);
       if (stage(j)==='power') {
+        masked(j,i+1);
         assert.ok(campaignLabel(j)[1].endsWith('Choose a gift'));
         assert.equal(campaignPosition(j).index,i);
         j=proceed(j,offers(j)[0].key);
       }
       if(stage(j)==='path') {
+        masked(j,i+2);
+        assert.equal(campaignStops(j)[i+1].name,'Choose a passage');
         assert.ok(campaignLabel(j)[1].endsWith('Choose a passage'));
         assert.equal(campaignPosition(j).index,i+1);
         j=proceed(j,plan[i+1]);

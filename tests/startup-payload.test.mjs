@@ -96,5 +96,5 @@ test('the title screen preloads its own fonts and backdrop', async () => {
   const title = await readFile(new URL('../guild.css', import.meta.url), 'utf8');
   assert.match(title, /#screen-account\.title-screen\.story-home\s*\{[^}]*url\(assets\/crown\/watchman\.webp\)/);
   const briefing = await readFile(new URL('../crown.html', import.meta.url), 'utf8');
-  assert.match(briefing, /<link rel="preload" href="assets\/crown\/book-1\.webp" as="image">/);
+  assert.match(briefing, /<link rel="preload" href="assets\/crown\/reels\/gate\.webp" as="image">/);
 });
