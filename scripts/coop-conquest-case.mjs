@@ -3,17 +3,27 @@ import { replayShare } from '../src/share-replay.js';
 
 // Exercise both players through the same post buttons used during a match.
 // Do not move heroes, clear guards or transplant a simulation between tabs.
-export async function orderNorth(host, guest) {
-  const peers = [host.page, guest.page];
-  await Promise.all(peers.map(page => page.waitForFunction(() => {
+const north = '#banners [data-post="1"]';
+
+// Each player can march as soon as their own screen is ready. Waiting for
+// the slower tab and two more pointer round trips can cost the entire first
+// wave on a software renderer. Only activate a visible, unobscured button.
+export async function marchNorth(page) {
+  await page.waitForFunction(selector => {
     const a = window.__app;
-    return a?.game?.conquest && a.netMode && !a.startBarrier && !a._preparingBattlefield
-      && a.simFrame > 0 && a.ui.overlayHidden();
-  }, null, { timeout: 90000 })));
-  const north = '#banners [data-post="1"]';
-  // March first, then signal. Waiting for a round-trip ping before moving
-  // can leave the party at home when the first enemy wave arrives.
-  await Promise.all(peers.map(page => page.locator(north).click()));
+    if (!a?.game?.conquest || !a.netMode || a.startBarrier || a._preparingBattlefield ||
+        a.missionIntro || a.paused || !a.simFrame || !a.ui.overlayHidden()) return false;
+    const post = document.querySelector(selector);
+    if (!post || post.disabled) return false;
+    const r = post.getBoundingClientRect();
+    if (!r.width || !r.height || !post.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))) return false;
+    post.click();
+    return true;
+  }, north, { timeout: 90000 });
+}
+
+export async function callNorth(host, guest) {
+  const peers = [host.page, guest.page];
   await host.page.locator('#ask-ally').click();
   await host.page.locator(north).click();
   await guest.page.waitForFunction(() => {

@@ -769,7 +769,12 @@ try {
     await host.page.evaluate(()=>{window.__app._requestMatchTicket=async()=>({ok:true,ticket:null,seed:774488,roomId:null,world:{encounter:'qa-metadata-only',troops:5,army:[5,7]}});});
     console.log('co-op: LOCAL METADATA FIXTURE [5,7]; not a signed-in world/API end-to-end test');
   }
-  await host.page.locator('#s-start').click();
+  if (conquest) {
+    const { marchNorth } = await import('./coop-conquest-case.mjs');
+    await Promise.all([marchNorth(host.page), marchNorth(guest.page), host.page.locator('#s-start').click()]);
+  } else {
+    await host.page.locator('#s-start').click();
+  }
   await host.page.locator('#screen-setup').waitFor({ state: 'hidden', timeout: 90000 }).catch(async(error)=>{ throw new Error(`${error.message} host=${JSON.stringify(await dump(host.page,host.notes))} guest=${JSON.stringify(await dump(guest.page,guest.notes))}`); });
   await guest.page.locator('#screen-setup').waitFor({ state: 'hidden', timeout: 90000 });
   if(customRoster){
@@ -784,8 +789,8 @@ try {
   // An idle hero can die to the first wave while slower machines sample
   // gold and clock skew. Play the opening as soon as the start gate clears.
   if (conquest) {
-    const { orderNorth } = await import('./coop-conquest-case.mjs');
-    await orderNorth(host, guest);
+    const { callNorth } = await import('./coop-conquest-case.mjs');
+    await callNorth(host, guest);
     if (!webRTCStart && !mailbox.linkTraffic.lostOrder) throw Error('Guest order loss fixture missed');
     if (!webRTCStart) console.log('Opening relay packets', JSON.stringify(mailbox.orderTrace));
   }
